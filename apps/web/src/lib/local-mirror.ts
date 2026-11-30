@@ -1,3 +1,4 @@
+import { materializeTableChanges } from "@/lib/table-sync";
 import { clearAiBodyDraftScope } from "./ai-body-draft-store";
 import {
   DEFAULT_MEMO_TITLE,
@@ -178,7 +179,7 @@ const performSyncLocalMirror = async (scope: string) => {
   }
 
   let currentCursor = cursor;
-  let response = await api.syncChanges({ cursor: currentCursor, limit: CHANGE_PAGE_SIZE });
+  let response = await api.syncChanges({ cursor: currentCursor, limit: CHANGE_PAGE_SIZE, tableRecords: true });
 
   if (hasSyncStateReset(
     { cursor: currentCursor, syncIdentity: storedIdentity },
@@ -194,12 +195,13 @@ const performSyncLocalMirror = async (scope: string) => {
   }
 
   while (response.changes.length > 0) {
-    await applyChanges(scope, response.changes);
+    const changes = await materializeTableChanges(response.changes, (id) => localDb.memos.get([scope, id]));
+    await applyChanges(scope, changes);
     changed += response.changes.length;
     currentCursor = response.cursor;
     await setMeta(scope, SYNC_CURSOR_KEY, String(currentCursor));
     if (!response.hasMore) break;
-    response = await api.syncChanges({ cursor: currentCursor, limit: CHANGE_PAGE_SIZE });
+    response = await api.syncChanges({ cursor: currentCursor, limit: CHANGE_PAGE_SIZE, tableRecords: true });
   }
 
   if (response.syncIdentity) {
@@ -269,13 +271,14 @@ export const listLocalMemos = async (scope: string, params: LocalMemoListParams)
 
   memos.sort((left, right) => {
     if (params.trash) return (right.deletedAt ?? "").localeCompare(left.deletedAt ?? "") || right.id.localeCompare(left.id);
+    if (left.isPinned !== right.isPinned) return left.isPinned ? -1 : 1;
     if (params.sort === "created-desc") return right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id);
     if (params.sort === "title-asc" || params.sort === "title-desc") {
       const titleCompare = (left.title || left.excerpt).localeCompare(right.title || right.excerpt, "zh-CN");
       if (titleCompare !== 0) return params.sort === "title-desc" ? -titleCompare : titleCompare;
       return right.updatedAt.localeCompare(left.updatedAt);
     }
-    return Number(right.isPinned) - Number(left.isPinned) || right.updatedAt.localeCompare(left.updatedAt) || right.id.localeCompare(left.id);
+    return right.updatedAt.localeCompare(left.updatedAt) || right.id.localeCompare(left.id);
   });
 
   const totalCount = memos.length;
@@ -445,6 +448,7 @@ export const putLocalMemoUpdate = async (
     contentJson: input.contentJson,
     contentMarkdown: input.contentMarkdown ?? docToMarkdown(input.contentJson),
     contentText,
+    sharedTableRevision: undefined,
     updatedAt: new Date().toISOString(),
   };
   await putLocalMemo(scope, updatedMemo);
