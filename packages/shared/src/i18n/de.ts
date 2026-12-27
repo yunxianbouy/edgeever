@@ -1544,7 +1544,7 @@ export const de = {
       "mcp": "API / MCP",
       "data": "Backup & Import",
       "advanced": "Erweitert",
-      "account": "Anmeldeeinstellungen"
+      "account": "Konto & Sicherheit"
     }
   },
   "plugins": {
@@ -2755,7 +2755,7 @@ export const de = {
     "webdavPath": "Entfernter Sicherungsordner",
     "webdavUsername": "Benutzername",
     "webdavPassword": "Passwort",
-    "webdavSecurityNote": "Wenn die automatische Sicherung aktiviert ist, werden die WebDAV-Zugangsdaten in diesem Browser gespeichert; das Passwort wird niemals an den EdgeEver-Server gesendet. Automatische Prüfungen laufen, während die EdgeEver-Seite oder PWA geöffnet ist; Browser können die Ausführung bei vollständig geschlossener App nicht garantieren. Ihr WebDAV-Dienst muss CORS von dieser Domain erlauben.",
+    "webdavSecurityNote": "Wenn die automatische Sicherung aktiviert ist, werden die WebDAV-Zugangsdaten in diesem Browser gespeichert; das Passwort wird niemals an den EdgeEver-Server gesendet. Automatische Prüfungen laufen, während die EdgeEver-Seite geöffnet ist; Browser können die Ausführung bei vollständig geschlossenem Tab nicht garantieren. Ihr WebDAV-Dienst muss CORS von dieser Domain erlauben.",
     "webdavManualSecurityNote": "URL und Benutzername werden in diesem Browser gespeichert; das Passwort wird nur für den aktuellen manuellen Vorgang verwendet und niemals an den EdgeEver-Server gesendet. Ihr WebDAV-Dienst muss CORS von dieser Domain erlauben.",
     "webdavEnableAuto": "Automatische Sicherung aktivieren",
     "webdavInterval": "Sicherungshäufigkeit",
@@ -2980,7 +2980,7 @@ export const de = {
     "reset": "Zurücksetzen",
     "fetchingLatest": "Neueste Notizen werden abgerufen",
     "fetchEmptyTitle": "Noch keine Notizen abgerufen",
-    "fetchEmptyDescription": "Netzwerk oder PWA-Hintergrundwiederherstellung hat die Synchronisierung möglicherweise kurz unterbrochen. Dies wird nicht als leeres Notizbuch behandelt.",
+    "fetchEmptyDescription": "Ein Netzwerkproblem oder das Fortsetzen aus dem Hintergrund hat die Synchronisierung möglicherweise kurz unterbrochen. Dies wird nicht als leeres Notizbuch behandelt.",
     "retry": "Erneut versuchen",
     "trashEmptyTitle": "Papierkorb ist leer",
     "emptyTitle": "Noch keine Notizen",
@@ -3064,6 +3064,21 @@ export const de = {
     "emptyDescription": "Zu Notizen hinzugefügte Bilder und Anhänge werden hier angezeigt",
     "previewImage": "Bildvorschau",
     "previewPdf": "PDF-Vorschau: {{filename}}",
+    "editText": "Textdatei {{filename}} bearbeiten",
+    "previewText": "Textdatei {{filename}} in der Vorschau öffnen",
+    "downloadFile": "Anhang herunterladen",
+    "downloadAria": "Anhang {{filename}} herunterladen",
+    "downloadFailed": "Der Anhang konnte nicht heruntergeladen werden.",
+    "rename": "Umbenennen",
+    "renameAria": "Anhang {{filename}} umbenennen",
+    "renameTitle": "Anhang umbenennen",
+    "renameDescription": "Nur der Name des Anhangs ändert sich; Ressourcenlinks und vorhandene Texte in Notizen bleiben unverändert.",
+    "filenameLabel": "Dateiname",
+    "renameRequiresSync": "Synchronisieren Sie diesen Anhang, bevor Sie ihn umbenennen.",
+    "renameFailed": "Der Anhang konnte nicht umbenannt werden.",
+    "downloadSelected": "Ausgewählte herunterladen",
+    "downloadShort": "Herunterladen",
+    "downloadArchiveFailed": "Die ausgewählten Anhänge konnten nicht zum Herunterladen gepackt werden.",
     "pdfThumbnail": "PDF-Erstseitenvorschau: {{filename}}",
     "downloadOpen": "Herunterladen/Öffnen",
     "deletedMemo": "Gelöschte Notiz",
@@ -3078,12 +3093,32 @@ export const de = {
     "selectAll": "Alle auswählen",
     "deselectAll": "Auswahl aufheben",
     "selectedCount": "{{count}} ausgewählt",
-    "deleteSelected": "Ausgewählte löschen ({{count}})",
+    "deleteSelected": "Ausgewählte löschen",
     "selectAria": "Anhang {{filename}} auswählen",
     "batchDeleteTitle": "{{count}} Anhänge löschen",
     "batchDeleteDescription": "Die {{count}} ausgewählten Anhänge werden dauerhaft aus dem Speicher gelöscht. Zugehörige Links in Notizen können nicht mehr geöffnet werden. Dies kann nicht rückgängig gemacht werden.",
     "batchDeletePartial": "{{deleted}} Anhänge gelöscht, aber {{failed}} fehlgeschlagen. Fehlgeschlagene Elemente bleiben für einen erneuten Versuch ausgewählt.",
-    "batchDeleteFailed": "{{failed}} ausgewählte Anhänge konnten nicht gelöscht werden. Bitte versuchen Sie es erneut."
+    "batchDeleteFailed": "{{failed}} ausgewählte Anhänge konnten nicht gelöscht werden. Bitte versuchen Sie es erneut.",
+    "editor": {
+      "preview": "Vorschau",
+      "modeLabel": "Anzeigemodus für Anhänge",
+      "loading": "Text wird geladen...",
+      "loadFailed": "Diese Textdatei konnte nicht geladen werden.",
+      "saveFailed": "Diese Textdatei konnte nicht gespeichert werden.",
+      "tooLarge": "Textdateien über 20 MiB können nicht bearbeitet werden.",
+      "binary": "Diese Datei ist binär oder kein gültiger UTF-8-Text.",
+      "invalidValue": "Der Text kann nicht als UTF-8 gespeichert werden.",
+      "encoding": "UTF-8",
+      "saved": "Gespeichert",
+      "unsaved": "Ungespeicherte Änderungen",
+      "limit": "Bearbeitungslimit für Text: {{size}}",
+      "languageUnknown": "Text",
+      "textareaLabel": "Textinhalt von {{filename}}",
+      "closeTitle": "Ungespeicherte Änderungen verwerfen?",
+      "closeDescription": "Ihre Änderungen gehen verloren.",
+      "discardAndClose": "Verwerfen und schließen",
+      "retry": "Erneut versuchen"
+    }
   },
   "tagsDialog": {
     "title": "Tags",
@@ -4158,7 +4193,7 @@ export const de = {
     "title": "Zwei-Faktor-Authentifizierung (TOTP)",
     "statusOn": "Ein",
     "statusOff": "Aus",
-    "description": "Geben Sie bei der Anmeldung zusätzlich zu Ihrem Passwort einen 6-stelligen Code aus einer Authentifikator-App ein. Beim Aktivieren werden 10 einmalige Wiederherstellungscodes generiert. Bereits angemeldete Geräte bleiben angemeldet und werden bei ihrer nächsten Anmeldung nach einem Code gefragt. Bestehende API-Tokens sind nicht betroffen.",
+    "description": "Bei der Anmeldung zusätzlich zum Passwort einen 6-stelligen Code aus einer Authentifikator-App anfordern.",
     "enabledSummary": "Aktiviert am {{date}} · {{count}} von 10 Wiederherstellungscodes übrig. Jede Aktion unten erfordert Ihr Passwort und einen aktuellen Code.",
     "unavailableDemo": "Die Demo-Umgebung unterstützt keine Zwei-Faktor-Authentifizierung.",
     "unavailableEncryption": "Dieser Server verfügt über keinen Schlüssel zur Anmeldedaten-Verschlüsselung, daher kann die Zwei-Faktor-Authentifizierung nicht aktiviert werden. Bitten Sie den Administrator, EDGE_EVER_CREDENTIALS_ENCRYPTION_KEY festzulegen.",
@@ -4482,14 +4517,7 @@ export const de = {
     "sidebarWebStoreBadge": "Web Store",
     "sidebarAddonsBadge": "Add-ons",
     "sidebarClipper": "Web Clipper",
-    "sidebarClipperTitle": "EdgeEver Web Clipper installieren",
-    "iosPrompt": {
-      "title": "EdgeEver zum Home-Bildschirm hinzufügen",
-      "subtitle": "Genießen Sie ein ablenkungsfreies Vollbildfenster mit der Flüssigkeit einer nativen App.",
-      "step1": "Tippen Sie unten im Safari-Browser auf die Teilen-Schaltfläche",
-      "step2": "Suchen und wählen Sie im Menü „Zum Home-Bildschirm“",
-      "dismiss": "Verstanden"
-    }
+    "sidebarClipperTitle": "EdgeEver Web Clipper installieren"
   },
   "demo": {
     "resetTitle": "Demo-Umgebung zurücksetzen",
