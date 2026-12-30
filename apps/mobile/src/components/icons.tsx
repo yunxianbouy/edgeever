@@ -82,8 +82,22 @@ export const FileArchive = createIcon("archive");
 export const FileSpreadsheet = createIcon("grid");
 export const FileText = createIcon("file-text");
 export const Folder = createIcon("folder");
+export const GitBranch = createIcon("git-branch");
 export const Grid = createIcon("grid");
-export const GitHub = createIcon("github");
+export const GitHub = ({ color, size = 20, ...props }: VectorIconProps) => {
+  const { resolvedTheme } = useMobileTheme();
+  const fill = resolveMobileThemeColor(color, resolvedTheme) ?? "#000000";
+  return (
+    <Svg width={size} height={size} viewBox="1.8 1.8 20.4 20.4" {...props}>
+      <Path
+        fill={fill}
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12 2C6.477 2 2 6.59 2 12.253c0 4.53 2.865 8.372 6.839 9.728.5.094.683-.222.683-.494 0-.244-.009-.89-.014-1.747-2.782.619-3.369-1.375-3.369-1.375-.455-1.183-1.11-1.498-1.11-1.498-.908-.636.069-.623.069-.623 1.004.072 1.532 1.057 1.532 1.057.892 1.568 2.341 1.115 2.91.852.091-.663.349-1.115.635-1.371-2.221-.259-4.555-1.139-4.555-5.068 0-1.12.39-2.035 1.03-2.752-.103-.26-.446-1.302.098-2.714 0 0 .84-.276 2.75 1.051A9.38 9.38 0 0 1 12 6.844c.85.004 1.705.118 2.504.346 1.909-1.327 2.748-1.051 2.748-1.051.546 1.412.203 2.454.1 2.714.64.717 1.028 1.632 1.028 2.752 0 3.939-2.338 4.806-4.566 5.06.359.317.679.944.679 1.903 0 1.374-.012 2.482-.012 2.819 0 .275.18.594.688.493C19.138 20.621 22 16.78 22 12.253 22 6.59 17.523 2 12 2Z"
+      />
+    </Svg>
+  );
+};
 export const GooglePlay = ({ color, size = 24, ...props }: VectorIconProps) => {
   const { resolvedTheme } = useMobileTheme();
   const fill = resolveMobileThemeColor(color, resolvedTheme) ?? "#000000";
@@ -105,6 +119,7 @@ export const ImagePlus = createIcon("plus-square");
 export const Info = createIcon("info");
 export const Italic = createIcon("italic");
 export const KeyRound = createIcon("key");
+export const Layers = createIcon("layers");
 export const LayoutTemplate = createIcon("layout");
 export const Link = createIcon("link");
 export const List = createIcon("list");
@@ -120,7 +135,9 @@ export const MoreHorizontal = createIcon("more-horizontal");
 export const MoreVertical = createIcon("more-vertical");
 export const Music = createIcon("music");
 export const Pause = createIcon("pause");
+export const PenTool = createIcon("pen-tool");
 export const Pencil = createIcon("edit-2");
+export const PieChart = createIcon("pie-chart");
 export const Pin = createIcon("bookmark");
 export const Play = createIcon("play");
 export const PlayCircle = createIcon("play-circle");
@@ -129,13 +146,31 @@ export const Quote = createIcon("message-square");
 export const RefreshCw = createIcon("refresh-cw");
 export const RotateCcw = createIcon("rotate-ccw");
 export const Search = createIcon("search");
+export const Server = createIcon("server");
 export const Sliders = createIcon("sliders");
 export const Share2 = createIcon("share-2");
 export const ShieldCheck = createIcon("shield");
 export const SlidersHorizontal = createIcon("sliders");
-export const Sparkles = createIcon("star");
+export const Sparkles = ({ color, size = 20, ...props }: VectorIconProps) => {
+  const { resolvedTheme } = useMobileTheme();
+  const stroke = resolveMobileThemeColor(color, resolvedTheme) ?? "#2a3037";
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}>
+      <Path
+        d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"
+        stroke={stroke}
+        strokeWidth={1.85}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path d="M20 3v4M22 5h-4M4 17v2M5 18H3" stroke={stroke} strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+};
+export const Star = createIcon("star");
 export const Square = createIcon("square");
 export const Sun = createIcon("sun");
+export const Table2 = createIcon("grid");
 export const Tag = createIcon("tag");
 export const TagPlus = ({ color, size = 24, ...props }: VectorIconProps) => {
   const { resolvedTheme } = useMobileTheme();
@@ -154,6 +189,17 @@ export const Upload = createIcon("upload");
 export const UserRound = createIcon("user");
 export const Users = createIcon("users");
 export const Video = createIcon("video");
+export const Workflow = ({ color, size = 20, ...props }: VectorIconProps) => {
+  const { resolvedTheme } = useMobileTheme();
+  const stroke = resolveMobileThemeColor(color, resolvedTheme) ?? "#000000";
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}>
+      <Path d="M3 5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5Z" stroke={stroke} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M7 11v4a2 2 0 0 0 2 2h4" stroke={stroke} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M13 15a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-4Z" stroke={stroke} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+};
 export const X = createIcon("x");
 export const ZoomIn = createIcon("zoom-in");
 export const ZoomOut = createIcon("zoom-out");

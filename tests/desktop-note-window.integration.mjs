@@ -173,16 +173,17 @@ const focusedUrl = () => application.evaluate(({ BrowserWindow }) => {
     ? window.webContents.getURL() : null;
 });
 const focusMain = async () => {
-  await application.evaluate(({ BrowserWindow }) => {
-    const main = BrowserWindow.getAllWindows().find((window) => !window.isDestroyed() && !window.webContents.isDestroyed() && !window.webContents.getURL().includes("noteWindow="));
-    main.show();
-    main.focus();
-  });
-  // OS focus changes are asynchronous. The application menu ignores this
-  // command while a note window is still focused, so wait before invoking it.
-  // Main workspace URLs may carry a hash route (e.g. #/notes/<id>) while
-  // note windows use the ?noteWindow=<id> query parameter.
-  await expect.poll(focusedUrl).toMatch(/index\.html(?:#.*)?$/);
+  // OS focus changes are asynchronous (especially under Linux Xvfb). Keep
+  // nudging main window focus until Chromium reports it as focused so menu
+  // commands targeting the main window do not race with a note window.
+  await expect.poll(async () => {
+    await application.evaluate(({ BrowserWindow }) => {
+      const main = BrowserWindow.getAllWindows().find((window) => !window.isDestroyed() && !window.webContents.isDestroyed() && !window.webContents.getURL().includes("noteWindow="));
+      main?.show();
+      main?.focus();
+    });
+    return focusedUrl();
+  }, { timeout: 15_000 }).toMatch(/index\.html(?:#.*)?$/);
 };
 const syncNow = () => application.evaluate(({ BrowserWindow }) => {
   BrowserWindow.getAllWindows().find((window) => !window.isDestroyed() && !window.webContents.isDestroyed() && !window.webContents.getURL().includes("noteWindow="))
@@ -227,8 +228,15 @@ const chooseOpenInNewWindow = async () => {
   await page.getByRole("menuitem", { name: "Open in new window" }).click({ timeout: 15_000 });
 };
 const closeNotice = async () => {
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: /OK|Close|Got it/i }).first().click({ timeout: 2_000 }).catch(() => undefined);
+  const notice = page.getByRole("dialog").or(page.getByRole("alertdialog"));
+  const dismissButton = notice.getByRole("button", { name: /^(?:OK|Close|Got it)$/i }).first();
+  if (await dismissButton.isVisible().catch(() => false)) {
+    await dismissButton.click({ timeout: 2_000 }).catch(() => undefined);
+  }
+  if (await notice.isVisible().catch(() => false)) {
+    await page.keyboard.press("Escape");
+  }
+  await expect(notice).toHaveCount(0, { timeout: 5_000 }).catch(() => undefined);
 };
 const outboxStatuses = (memoId) => page.evaluate(async (id) => {
   const { items } = await window.edgeeverDesktop.sidecarRequest("sync.outbox.list", { limit: 200, includeConflicts: true });
@@ -247,7 +255,15 @@ try {
       if (ready) resolveUrl(ready[1]);
     });
   });
-  notebookId = (await api("/api/v1/notebooks", { method: "POST", body: JSON.stringify({ name: "Note windows" }) })).notebook.id;
+  const createBook = async (name) =>
+    (await api("/api/v1/notebooks", { method: "POST", body: JSON.stringify({ name }) })).notebook;
+  const source = await createBook("Move source");
+  const target = await createBook("Move destination");
+  const { memo: moveMemo } = await api("/api/v1/memos", {
+    method: "POST",
+    body: JSON.stringify({ notebookId: source.id, title: "Move this note", contentMarkdown: "Move me" }),
+  });
+  notebookId = (await createBook("Note windows")).id;
   const memoA = await createMemo("Window A", "Alpha body");
   const memoB = await createMemo("Window B", "Bravo body");
   const memoC = await createMemo("Window C", "Charlie body");
@@ -502,6 +518,27 @@ try {
     await page.getByRole("button", { name: "Use cloud versions" }).click({ timeout: 20_000 });
     await expect(noteEditor()).toContainText("remote-edit-two", { timeout: 40_000 });
     await expect.poll(() => outboxStatuses(memoE.id), { timeout: 20_000 }).toEqual([]);
+  });
+
+  await step("J1: moving a rich text note refreshes both notebook counts and the destination list", async () => {
+    await page.getByPlaceholder("Search notes").first().fill("");
+    const counts = () => page.evaluate(async (ids) => {
+      const { notebooks } = await window.edgeeverDesktop.sidecarRequest("notebook.list");
+      return ids.map((id) => notebooks.find((book) => book.id === id)?.memoCount);
+    }, [source.id, target.id]);
+    await expect.poll(counts, { timeout: 30_000 }).toEqual([1, 0]);
+    const book = (id) => page.locator(`[data-notebook-id="${id}"] [data-notebook-tree-button]`);
+    await book(source.id).click();
+    const card = page.locator(`[data-memo-id="${moveMemo.id}"]`);
+    await card.locator("button").first().click();
+    await page.getByRole("combobox", { name: "Current notebook: Move source" }).click();
+    await page.getByRole("option", { name: target.name, exact: true }).click();
+    await expect(book(target.id)).toHaveAttribute("aria-current", "page");
+    await expect(counts()).resolves.toEqual([0, 1]);
+    await expect(book(source.id)).toHaveAccessibleName("Switch to Move source, 0 notes");
+    await expect(book(target.id)).toHaveAccessibleName("Current: Move destination, 1 notes");
+    await expect(card).toBeVisible();
+    assert.equal((await api(`/api/v1/memos/${moveMemo.id}`)).memo.notebookId, target.id);
   });
 } finally {
   signalSidecars("SIGCONT");

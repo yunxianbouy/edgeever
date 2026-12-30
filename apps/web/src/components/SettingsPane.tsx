@@ -20,6 +20,8 @@ import {
   Wrench,
 } from "lucide-react";
 import { lazy, Suspense, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getWorkspaceSession } from "@/lib/api";
 import { isDesktopViewport } from "@/lib/workspace-shell";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
@@ -38,13 +40,16 @@ import type { StartupNotebookSettingsProps } from "./settings/StartupNotebookSet
 import { PreferenceCard } from "./settings/PreferenceCard";
 import { SponsorSettingsLink } from "./settings/SponsorSettingsLink";
 import { ThemeToggle } from "./ThemeToggle";
-import type { AuthUser, CloudInstanceInfo } from "@edgeever/shared";
+import type { AuthSession, AuthUser, CloudInstanceInfo } from "@edgeever/shared";
 import { contentEnterMotion } from "@/lib/motion";
 import { useDeployedUpdateNotice } from "@/hooks/useDeployedUpdateNotice";
 import { ExecutionCenterButton } from "@/components/execution/ExecutionCenterButton";
 
 // Keep optional settings dependencies off the personal-center entry path.
 const AccountInfoCard = lazy(() => import("./settings/AccountInfoCard").then((module) => ({ default: module.AccountInfoCard })));
+const CloudAccountSettingsCard = lazy(() => import("./settings/CloudAccountSettingsCard").then((module) => ({ default: module.CloudAccountSettingsCard })));
+const CloudAccountDeleteCard = lazy(() => import("./settings/CloudAccountSettingsCard").then((module) => ({ default: module.CloudAccountDeleteCard })));
+const CloudShareDomainCard = lazy(() => import("./settings/CloudShareDomainCard").then((module) => ({ default: module.CloudShareDomainCard })));
 const DesktopScheduledBackupCard = lazy(() => import("./settings/DesktopScheduledBackupCard").then((module) => ({ default: module.DesktopScheduledBackupCard })));
 const DataExportCard = lazy(() => import("./settings/DataExportCard").then((module) => ({ default: module.DataExportCard })));
 const DesktopLocalDataCard = lazy(() => import("./settings/DesktopLocalDataCard").then((module) => ({ default: module.DesktopLocalDataCard })));
@@ -147,6 +152,13 @@ export const SettingsPane = ({
   onOpenNotebook,
 }: SettingsPaneProps) => {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const authSessionQuery = useQuery<AuthSession>({
+    queryKey: ["auth", "session"],
+    queryFn: getWorkspaceSession,
+    enabled: false,
+  });
+  const authSession = authSessionQuery.data ?? queryClient.getQueryData<AuthSession>(["auth", "session"]);
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const selectTab = (tab: TabKey | null) => setSearchParams(tab ? { tab } : {}, { replace: true });
@@ -337,7 +349,12 @@ export const SettingsPane = ({
           </SettingsGroup>
         );
       case "sharing":
-        return <ShareManagementCard userId={user?.id ?? null} onOpenMemo={onOpenMemo} />;
+        return (
+          <div className="grid gap-4">
+            {cloud && !demoMode ? <CloudShareDomainCard cloud={cloud} /> : null}
+            <ShareManagementCard userId={user?.id ?? null} onOpenMemo={onOpenMemo} />
+          </div>
+        );
       case "ai":
         return (
           <SettingsGroup>
@@ -385,8 +402,17 @@ export const SettingsPane = ({
       case "account":
         return (
           <div className="grid gap-4">
-            <AccountInfoCard user={user} cloud={cloud} isLoggingOut={isLoggingOut} onLogout={onLogout} />
-            {authRequired ? (
+            <AccountInfoCard
+              user={user}
+              cloud={cloud}
+              storageQuotaBytes={authSession?.storageQuotaBytes ?? null}
+              storageUsedBytes={authSession?.storageUsedBytes ?? null}
+              readOnly={authSession?.readOnly === true}
+              isLoggingOut={isLoggingOut}
+              onLogout={onLogout}
+            />
+            {cloud && !demoMode ? <CloudAccountSettingsCard cloud={cloud} /> : null}
+            {authRequired && !cloud ? (
               <SettingsGroup>
                 <PasswordCard authRequired={authRequired} demoMode={demoMode} />
                 {demoMode ? null : <TwoFactorCard authRequired={authRequired} />}
@@ -395,6 +421,7 @@ export const SettingsPane = ({
             {demoMode ? null : (
               <LoginDevicesCard authRequired={authRequired} />
             )}
+            {cloud && !demoMode ? <CloudAccountDeleteCard cloud={cloud} onLogout={onLogout} /> : null}
           </div>
         );
       case "system":

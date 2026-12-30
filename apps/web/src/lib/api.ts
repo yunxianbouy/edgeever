@@ -15,6 +15,11 @@ import {
   POSTER_RENDER_SESSION_PROTOCOL_PREFIX,
 } from "@edgeever/shared/poster-render-events";
 import { createClientUuid } from "./client-id";
+import {
+  clearPendingCloudBillingReturn,
+  observeCloudEntitlementResponse,
+  resetCloudEntitlementTracker,
+} from "./cloud-entitlement-sync";
 
 export { ApiRequestError };
 export type {
@@ -46,7 +51,7 @@ export const getCachedDesktopSession = (): AuthSession | null => {
   }
 };
 
-const getDesktopSessionToken = () => {
+export const getDesktopSessionToken = () => {
   if (typeof window === "undefined" || !window.edgeeverDesktop?.isAvailable) return undefined;
   if (desktopSessionToken) return desktopSessionToken;
 
@@ -101,6 +106,8 @@ export const cacheDesktopSession = async (session: AuthSession) => {
 };
 
 export const clearCachedDesktopSession = () => {
+  resetCloudEntitlementTracker();
+  clearPendingCloudBillingReturn();
   if (typeof window === "undefined" || !window.edgeeverDesktop?.isAvailable) return;
   try {
     window.localStorage.removeItem(DESKTOP_SESSION_STORAGE_KEY);
@@ -147,6 +154,28 @@ export const saveDesktopApiBaseUrl = async (value: string) => {
   await window.edgeeverDesktop?.setApiBaseUrl(normalized);
   window.localStorage.setItem(DESKTOP_API_BASE_URL_STORAGE_KEY, normalized);
   return normalized;
+};
+
+export const acceptDesktopOAuthSession = async (input: {
+  instanceUrl: string;
+  sessionToken: string;
+}): Promise<AuthSession> => {
+  const normalizedUrl = await saveDesktopApiBaseUrl(input.instanceUrl);
+  const token = input.sessionToken.trim();
+  if (!token) {
+    throw new ApiRequestError("Authentication failed", 401, "oauth_exchange_failed");
+  }
+  await setDesktopSessionToken(token);
+  desktopSessionRejected = false;
+  const session = await api.getSession();
+  if (!session.authenticated) {
+    clearCachedDesktopSession();
+    throw new ApiRequestError("Authentication failed", 401, "unauthorized");
+  }
+  const merged: AuthSession = { ...session, sessionToken: token };
+  await cacheDesktopSession(merged);
+  window.localStorage.setItem(DESKTOP_API_BASE_URL_STORAGE_KEY, normalizedUrl);
+  return merged;
 };
 
 const createWebDeviceId = () => `web-${createClientUuid()}`;
@@ -380,9 +409,23 @@ const companionAttachmentTools: WebCompanionAttachmentTools = {
   transcribeResource: async (input) => (await loadCompanionAttachmentTools()).transcribeResource(input),
 };
 
+const apiFetch: typeof fetch = async (input, init) => {
+  const scope = `${getConfiguredDesktopApiBaseUrl()}\0${getDesktopSessionToken() ?? ""}`;
+  const response = await globalThis.fetch(input, init);
+  if (scope === `${getConfiguredDesktopApiBaseUrl()}\0${getDesktopSessionToken() ?? ""}`) {
+    observeCloudEntitlementResponse({
+      scope,
+      url: typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+      response,
+    });
+  }
+  return response;
+};
+
 const client = createEdgeEverClient({
   baseUrl: getConfiguredDesktopApiBaseUrl,
   token: getDesktopSessionToken,
+  fetch: apiFetch,
   beforeRequest,
   shouldAttachToken: (path) => !isLoginRequest(path),
   onUnauthorized: handleUnauthorized,

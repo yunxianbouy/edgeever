@@ -3,7 +3,8 @@ import type { MemoSortMode } from "@edgeever/client/mobile";
 import type { useSession } from "../../lib/session";
 import type { MemoDetail, MemoSummary, Notebook } from "@edgeever/shared/mobile-native";
 import { MOBILE_UI_METRICS } from "@edgeever/shared/mobile-ui";
-import { Modal, Vibration, View } from "react-native";
+import { Modal, StyleSheet, Vibration, View } from "react-native";
+import Svg, { Circle, Defs, LinearGradient, Stop } from "react-native-svg";
 import { ActivityIndicator, Home, Plus, UserRound } from "../../components/icons";
 import { Pressable, Text } from "../../components/LocalizedText";
 import { MobileCreateChoiceModal, MobileTemplatePickerModal } from "../../components/MobileTemplatePicker";
@@ -15,8 +16,7 @@ import { NotesActionsModal, SelectionActionBar, SelectionMoreModal } from "../Wo
 import { MoveSelectionModal, TagPickerModal } from "../WorkspacePickers";
 import { RevisionHistoryModal } from "../WorkspaceRevisionHistory";
 import { styles } from "../workspace-styles";
-import { flattenNotebooks } from "../workspace-utils";
-import { ALL_NOTES_ID } from "./useWorkspacePreferences";
+import { resolveCommonSelectionNotebookId } from "./selection-move-utils";
 
 const BottomNavItem = ({
   active = false,
@@ -38,7 +38,13 @@ const BottomNavItem = ({
     onPress={onPress}
     style={styles.bottomNavItem}
   >
-    {active ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.bottomNavActiveIndicator} /> : null}
+    {active ? (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[styles.bottomNavActiveIndicator, { backgroundColor: styles.bottomNavIconActive.color }]}
+      />
+    ) : null}
     <View style={styles.bottomNavIcon}>
       {icon}
       {badge ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.bottomNavBadge} /> : null}
@@ -89,6 +95,19 @@ export const WorkspaceBottomNav = ({
       onPress={onOpenCreateMemo}
       style={[styles.bottomCreateButton, !canCreateMemo && styles.bottomCreateButtonDisabled]}
     >
+      {canCreateMemo ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: MOBILE_UI_METRICS.floatingCreateButtonSize / 2, overflow: "hidden" }]}>
+          <Svg height="100%" viewBox="0 0 44 44" width="100%">
+            <Defs>
+              <LinearGradient id="createMemoFabGrad" x1="0%" x2="100%" y1="0%" y2="100%">
+                <Stop offset="0%" stopColor="#36d98e" />
+                <Stop offset="100%" stopColor="#12c578" />
+              </LinearGradient>
+            </Defs>
+            <Circle cx="22" cy="22" fill="url(#createMemoFabGrad)" r="22" />
+          </Svg>
+        </View>
+      ) : null}
       <Plus color={canCreateMemo ? "#ffffff" : "#e2e8f0"} size={28} />
     </Pressable>
     <BottomNavItem
@@ -103,7 +122,7 @@ export const WorkspaceBottomNav = ({
 
 export const WorkspaceModalsAndSheets = ({
   activeNotebook,
-  activeNotebookId,
+  activeNotebookId: _activeNotebookId,
   activeView,
   allVisibleMemosSelected,
   canCreateMemo,
@@ -119,6 +138,7 @@ export const WorkspaceModalsAndSheets = ({
   handleRenderedClipFailed,
   handleRestoreRevision,
   incomingClipCaptureUrl,
+  isMergingMemos,
   isMovingMemos,
   isSelectionActionBusy,
   isSharingMemo,
@@ -127,6 +147,7 @@ export const WorkspaceModalsAndSheets = ({
   memoListDensity,
   memoSortMode,
   memoView,
+  moveSelectionError,
   nextSelectionPinValue,
   notebooks,
   notesActionsOpen,
@@ -141,6 +162,7 @@ export const WorkspaceModalsAndSheets = ({
   onCreateBlank,
   onCreateFromTemplate,
   onCreateWithSeed,
+  onMergeSelection,
   onMoveSelection,
   onOpenSelectionMore,
   onOpenSelectionMove,
@@ -181,6 +203,7 @@ export const WorkspaceModalsAndSheets = ({
   handleRenderedClipFailed: (message: string) => void;
   handleRestoreRevision: (memo: MemoDetail) => Promise<void>;
   incomingClipCaptureUrl: string | null;
+  isMergingMemos: boolean;
   isMovingMemos: boolean;
   isPinningMemos: boolean;
   isSelectionActionBusy: boolean;
@@ -189,6 +212,7 @@ export const WorkspaceModalsAndSheets = ({
   memoListDensity: MobileMemoListDensity;
   memoSortMode: MemoSortMode;
   memoView: "notebook" | "trash";
+  moveSelectionError?: string | null;
   nextSelectionPinValue: boolean;
   notebooks: Notebook[];
   notesActionsOpen: boolean;
@@ -203,6 +227,7 @@ export const WorkspaceModalsAndSheets = ({
   onCreateBlank: () => void;
   onCreateFromTemplate: () => void;
   onCreateWithSeed: (seed: MobileCreateMemoSeed) => void;
+  onMergeSelection: () => void;
   onMoveSelection: (notebookId: string) => void;
   onOpenSelectionMore: () => void;
   onOpenSelectionMove: () => void;
@@ -270,7 +295,7 @@ export const WorkspaceModalsAndSheets = ({
     <Modal animationType="fade" statusBarTranslucent transparent visible={shareImportKind !== null}>
       <View style={styles.shareImportBackdrop}>
         <View style={styles.shareImportCard}>
-          <ActivityIndicator color="#059669" size="large" />
+          <ActivityIndicator color="#525b66" size="large" />
           <Text style={styles.shareImportTitle}>
             {shareImportKind === "wechat" ? "正在导入微信聊天记录" : "正在剪藏文章"}
           </Text>
@@ -291,12 +316,13 @@ export const WorkspaceModalsAndSheets = ({
     {selectionMoveOpen ? (
       <MoveSelectionModal
         bottomOffset={58 + safeAreaBottom}
+        errorMessage={moveSelectionError}
         isMoving={isMovingMemos}
         notebooks={notebooks}
         onClose={onCloseSelectionMove}
         onMove={onMoveSelection}
         selectedCount={selectedMemoIds.size}
-        selectedNotebookId={activeNotebookId === ALL_NOTES_ID ? flattenNotebooks(notebooks)[0]?.notebook.id ?? "" : activeNotebookId}
+        selectedNotebookId={resolveCommonSelectionNotebookId(selectedMemos)}
         visible
       />
     ) : null}
@@ -333,11 +359,16 @@ export const WorkspaceModalsAndSheets = ({
     {selectionMoreOpen ? (
       <SelectionMoreModal
         bottomOffset={58 + safeAreaBottom}
+        canMerge={memoView !== "trash" && selectedMemoIds.size >= 2 && !isMergingMemos}
         canPin={memoView !== "trash" && selectedMemoIds.size > 0 && !isPinningMemos}
         canShare={memoView !== "trash" && selectedMemoIds.size === 1 && selectedMemos.length === 1 && !selectedMemos[0]?.isDeleted && !isSharingMemo}
         canToggleVisibleSelection={canToggleVisibleSelection}
         onClear={clearSelection}
         onClose={onCloseSelectionMore}
+        onMerge={() => {
+          onCloseSelectionMore();
+          onMergeSelection();
+        }}
         onPin={() => {
           onCloseSelectionMore();
           onPinSelection();

@@ -56,10 +56,13 @@ import {
 import type { EdgeEverPluginHost } from "@/lib/plugins/plugin-host";
 import { ClientDownloadLinks } from "./ClientDownloadLinks";
 import { resolveAvatarInitials, resolveSafeAvatarUrl } from "@/lib/avatar";
+import { handleCloudBillingLinkClick } from "@/lib/cloud-billing-handoff";
 import {
   computeTrialDaysRemaining,
+  formatCloudPromoEndDate,
   getCloudTierBadgeClassName,
   isMobileAppShell,
+  resolveActiveCloudPromo,
   resolveBillingLink,
   resolveCloudTierKind,
 } from "@/lib/cloud-tier";
@@ -119,6 +122,7 @@ export const NotebookPane = ({
   onDiscardConflicts,
   demoMode = false,
   cloud = null,
+  cloudReadOnly = false,
   onResetDemo,
   isResettingDemo = false,
   collapsed = false,
@@ -168,13 +172,14 @@ export const NotebookPane = ({
   isLoggingOut: boolean;
   demoMode?: boolean;
   cloud?: CloudInstanceInfo | null;
+  cloudReadOnly?: boolean;
   onResetDemo?: () => void;
   isResettingDemo?: boolean;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
   collapseShortcutLabel?: string;
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const pluginSnapshot = useSyncExternalStore(pluginHost.subscribe, pluginHost.getSnapshot, pluginHost.getSnapshot);
   const showDescendantNotes = useShowDescendantNotesPreference();
   const { unseen: deployedUpdateUnseen } = useDeployedUpdateNotice();
@@ -212,8 +217,31 @@ export const NotebookPane = ({
   const desktopClient = typeof window !== "undefined" && window.edgeeverDesktop?.isAvailable === true;
   const sidebarBillingLink = isMobileAppShell() ? null : resolveBillingLink(cloud?.billingUrl, desktopClient);
   const trialDaysRemaining = cloudTier === "trial" ? computeTrialDaysRemaining(cloud?.trialEndsAt) : null;
-  const showSidebarTrialLink = cloudTier === "trial" && Boolean(sidebarBillingLink);
-  const trialEndingSoon = trialDaysRemaining !== null && trialDaysRemaining <= 3;
+  const showSidebarTrialLink =
+    (cloudTier === "trial" || cloudTier === "free" || cloudReadOnly) && Boolean(sidebarBillingLink);
+  const trialEndingSoon = cloudReadOnly || (trialDaysRemaining !== null && trialDaysRemaining <= 3);
+  const sidebarBillingStatusLabel = cloudReadOnly
+    ? t("accountInfo.cloudReadOnly")
+    : cloudTier === "trial"
+      ? (trialDaysRemaining !== null
+        ? t("accountInfo.cloudTrialDaysLeft", { days: trialDaysRemaining })
+        : t("accountInfo.cloudTrial"))
+      : t("accountInfo.cloudPlans.free");
+  const activeCloudPromo = showSidebarTrialLink ? resolveActiveCloudPromo(cloud?.promo) : null;
+  const promoCampaignLabel = activeCloudPromo
+    ? t(`accountInfo.cloudPromo.campaigns.${activeCloudPromo.campaign}`)
+    : null;
+  const promoDiscountLabel = activeCloudPromo
+    ? t("accountInfo.cloudPromo.discountBadge", { percent: activeCloudPromo.discountPercent })
+    : null;
+  const promoEndDateLabel = activeCloudPromo
+    ? formatCloudPromoEndDate(activeCloudPromo.endsAt, i18n.language)
+    : null;
+  const promoTooltip = activeCloudPromo && promoCampaignLabel && promoDiscountLabel
+    ? promoEndDateLabel
+      ? `${promoCampaignLabel} · ${promoDiscountLabel} · ${t("accountInfo.cloudPromo.until", { date: promoEndDateLabel })}`
+      : `${promoCampaignLabel} · ${promoDiscountLabel}`
+    : undefined;
   const cloudBadgeLabel = cloudTier === "trial"
     ? t("accountInfo.cloudTierBadge.trial")
     : cloudTier === "free"
@@ -695,27 +723,65 @@ export const NotebookPane = ({
               href={sidebarBillingLink.href}
               target={sidebarBillingLink.openInNewTab ? "_blank" : undefined}
               rel={sidebarBillingLink.openInNewTab ? "noopener noreferrer" : undefined}
+              onClick={(event) => handleCloudBillingLinkClick(event, sidebarBillingLink)}
+              title={promoTooltip}
               data-cloud-trial-entry="true"
+              data-cloud-readonly-entry={cloudReadOnly ? "true" : undefined}
+              data-cloud-promo-active={activeCloudPromo ? "true" : undefined}
               className={cn(
-                "group flex h-8 w-full items-center justify-between gap-2 rounded-lg border px-2.5 text-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/70",
-                trialEndingSoon
-                  ? "border-slate-300 bg-slate-100/90 hover:border-slate-400 hover:bg-slate-100"
-                  : "border-slate-200/90 bg-card/85 hover:border-slate-300 hover:bg-card",
+                "group w-full rounded-lg border px-2.5 text-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/70",
+                activeCloudPromo
+                  ? "flex flex-col gap-1 border-slate-300/95 bg-slate-50/95 py-2 hover:border-slate-400 hover:bg-slate-100/90"
+                  : cn(
+                    "flex h-8 items-center justify-between gap-2",
+                    trialEndingSoon
+                      ? "border-slate-300 bg-slate-100/90 hover:border-slate-400 hover:bg-slate-100"
+                      : "border-slate-200/90 bg-card/85 hover:border-slate-300 hover:bg-card",
+                  ),
               )}
             >
-              <span className="min-w-0 truncate text-slate-600">
-                {trialDaysRemaining !== null
-                  ? t("accountInfo.cloudTrialDaysLeft", { days: trialDaysRemaining })
-                  : t("accountInfo.cloudTrial")}
-              </span>
-              <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-slate-900 underline decoration-slate-900/45 underline-offset-[3px] transition-colors group-hover:decoration-slate-900">
-                <span>{t("accountInfo.cloudTrialBuy")}</span>
-                {sidebarBillingLink.openInNewTab ? (
-                  <ArrowUpRight className="h-3 w-3 shrink-0 transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
-                ) : (
-                  <ArrowRight className="h-3 w-3 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
-                )}
-              </span>
+              {activeCloudPromo && promoCampaignLabel && promoDiscountLabel ? (
+                <>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="min-w-0 truncate font-medium text-foreground">
+                      {promoCampaignLabel}
+                    </span>
+                    <span
+                      data-cloud-promo-badge="true"
+                      className="inline-flex shrink-0 items-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary-foreground"
+                    >
+                      {promoDiscountLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] leading-4">
+                    <span className="min-w-0 truncate text-slate-500">
+                      {sidebarBillingStatusLabel}
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-slate-900 underline decoration-slate-900/45 underline-offset-[3px] transition-colors group-hover:decoration-slate-900">
+                      <span>{t("accountInfo.cloudTrialBuy")}</span>
+                      {sidebarBillingLink.openInNewTab ? (
+                        <ArrowUpRight className="h-3 w-3 shrink-0 transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
+                      ) : (
+                        <ArrowRight className="h-3 w-3 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+                      )}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="min-w-0 truncate text-slate-600">
+                    {sidebarBillingStatusLabel}
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-slate-900 underline decoration-slate-900/45 underline-offset-[3px] transition-colors group-hover:decoration-slate-900">
+                    <span>{t("accountInfo.cloudTrialBuy")}</span>
+                    {sidebarBillingLink.openInNewTab ? (
+                      <ArrowUpRight className="h-3 w-3 shrink-0 transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
+                    ) : (
+                      <ArrowRight className="h-3 w-3 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+                    )}
+                  </span>
+                </>
+              )}
             </a>
           )}
           {!window.edgeeverDesktop?.isAvailable && (

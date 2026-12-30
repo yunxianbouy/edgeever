@@ -1,27 +1,36 @@
-import { STARTUP_NOTEBOOK_MODES, type Notebook, type StartupNotebookPreference } from "@edgeever/shared/mobile-native";
-import { NotebookPickerModal } from "./WorkspacePickers";
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import type { Notebook, StartupNotebookPreference } from "@edgeever/shared/mobile-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as Clipboard from "expo-clipboard";
 import Constants from "expo-constants";
+import { fetch as expoFetch } from "expo/fetch";
 import type { InstanceHealth } from "@edgeever/client/mobile";
 import { buildGitHubFeedbackUrl, formatClientDisplaySize, isClientAheadOfInstance, toDevicePixelScreenSize, type AuthUser } from "@edgeever/shared/mobile-native";
 import { useQuery } from "@tanstack/react-query";
-import { BackHandler, Dimensions, KeyboardAvoidingView, Linking, Modal, PixelRatio, Platform, ScrollView, Switch, View } from "react-native";
-import { Activity, ActivityIndicator, Check, ChevronDown, ChevronLeft, ChevronRight, Cloud, Copy, ExternalLink, HardDrive, Image as ImageIcon, Info, LogOut, MessageSquare, MonitorSmartphone, Moon, RefreshCw, ShieldCheck, SlidersHorizontal, Sun, Trash2, UserRound } from "../components/icons";
-import { Alert, Pressable, Text } from "../components/LocalizedText";
+import { AppState, BackHandler, Dimensions, Image, KeyboardAvoidingView, Linking, PixelRatio, Platform, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Activity, ActivityIndicator, Check, ChevronLeft, ChevronRight, Cloud, Copy, ExternalLink, Info, MessageSquare, MonitorSmartphone, Moon, RefreshCw, ShieldCheck, SlidersHorizontal, Sun, UserRound } from "../components/icons";
+import { Pressable, Text } from "../components/LocalizedText";
 import { MobileLegalNoticeCard } from "../components/MobileLegalNoticeCard";
-import {
-  clearMobileAttachmentCache,
-  formatMobileAttachmentCacheSize,
-  getMobileAttachmentCacheBytes,
-} from "../lib/mobile-attachments";
 import { useMobileLocale, getMobileCatalog, type MobileLocale } from "../lib/mobile-locale";
-import { useMobileTheme } from "../lib/mobile-theme";
+import { resolveMobileThemeStyles, useMobileTheme, type MobileResolvedTheme } from "../lib/mobile-theme";
 import { useMobileUpdate } from "../lib/mobile-update";
 import type { MobileLocalePreference } from "../lib/preferences";
 import { useSession } from "../lib/session";
 import { loadMobileSyncQueueSummary } from "../lib/sync-queue";
+import {
+  fetchMobileCloudAccountStatus,
+  isCloudMobileSession,
+  resolveMobileAvatarInitials,
+  resolveMobileCloudPlanSummary,
+  resolveSafeMobileAvatarUrl,
+} from "../lib/mobile-cloud-account";
 import { AccountSecurityPanel } from "./AccountSecurityModal";
+import {
+  CloudAccountSettingsPanel,
+  formatMobileCloudPlanDisplay,
+  getMobileCloudAccountTabLabel,
+  mobileCloudAccountStatusQueryKey,
+} from "./CloudAccountSettingsPanel";
+import { GeneralSettingsPanel } from "./GeneralSettingsPanel";
 import { getResolvedMobileLocale, isEnglishMobileLocale } from "./workspace-utils";
 import { styles } from "./workspace-styles";
 
@@ -55,18 +64,6 @@ const formatExecutionEnvironment = (environment: string | null | undefined, loca
       return environment || getMobileSystemInfoText(localePreference).unknown;
   }
 };
-const MOBILE_LOCALE_OPTIONS: Array<{ label: string; value: MobileLocalePreference }> = [
-  { label: "跟随系统", value: "system" },
-  { label: "简体中文", value: "zh-CN" },
-  { label: "繁體中文", value: "zh-TW" },
-  { label: "English", value: "en-US" },
-  { label: "Español", value: "es" },
-  { label: "Deutsch", value: "de" },
-  { label: "Français", value: "fr" },
-  { label: "日本語", value: "ja" },
-  { label: "Polski", value: "pl" },
-  { label: "Русский", value: "ru" },
-];
 type SettingsTab = "general" | "account" | "system";
 export type MobileLocaleMode = MobileLocalePreference;
 
@@ -110,6 +107,7 @@ export const SettingsView = ({
   onLocalePreferenceChange,
   onShowDescendantNotesChange,
   onSignOut,
+  onSubpageChange,
   onTapBodyToEditChange,
   showDescendantNotes,
   showDescendantNotesSaveFailed,
@@ -126,6 +124,7 @@ export const SettingsView = ({
   onLocalePreferenceChange: (locale: MobileLocaleMode) => void;
   onShowDescendantNotesChange: (enabled: boolean) => void;
   onSignOut: () => void;
+  onSubpageChange?: (inSubpage: boolean) => void;
   onTapBodyToEditChange: (enabled: boolean) => void;
   showDescendantNotes: boolean;
   showDescendantNotesSaveFailed: boolean;
@@ -139,23 +138,92 @@ export const SettingsView = ({
   tapBodyToEditEnabled: boolean;
 }) => {
   const { resolvedTheme, toggleTheme } = useMobileTheme();
+  refreshSettingsLocalStyles(resolvedTheme);
   const { resolvedLocale, translate } = useMobileLocale();
-  const startupCopy = getMobileCatalog(resolvedLocale).settings.startupNotebook;
-  const [startupPicker, setStartupPicker] = useState<"mode" | "notebook" | null>(null);
-  const startupPreference = startupNotebook.preference;
-  const startupNotebookOptions = startupNotebook.notebooks ?? [];
-  const fixedNotebook = startupNotebookOptions.find(({ id }) => id === startupPreference?.notebookId);
   const { hasUpdate } = useMobileUpdate();
-  const { client, session } = useSession();
+  const { client, refreshSession, session } = useSession();
   const [activeTab, setActiveTab] = useState<SettingsTab | null>(null);
-  const [localePickerOpen, setLocalePickerOpen] = useState(false);
-  const [localePickerAnchor, setLocalePickerAnchor] = useState<{ left: number; top: number; width: number } | null>(null);
-  const localeSelectRef = useRef<ComponentRef<typeof Pressable>>(null);
   const settingsRootRef = useRef<View>(null);
+  const onSubpageChangeRef = useRef(onSubpageChange);
+  onSubpageChangeRef.current = onSubpageChange;
   const [keyboardOffset, setKeyboardOffset] = useState(0);
-  const [attachmentCacheBytes, setAttachmentCacheBytes] = useState<number>(0);
-  const [clearingAttachmentCache, setClearingAttachmentCache] = useState(false);
+  const [cloudAccountEmail, setCloudAccountEmail] = useState<string | null>(null);
+  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const appStateRef = useRef(AppState.currentState);
+  const isCloudSession = isCloudMobileSession(session);
+  const cloudStatusQuery = useQuery({
+    queryKey: mobileCloudAccountStatusQueryKey(session?.baseUrl),
+    queryFn: () =>
+      fetchMobileCloudAccountStatus({
+        baseUrl: session!.baseUrl,
+        token: session!.token,
+        fetchImpl: expoFetch as typeof fetch,
+      }),
+    // Never auto-fetch `/_cloud/billing/status` on the root Me screen; rely on
+    // `session.cloud` + `X-EdgeEver-Cloud-Entitlement` sync, and fetch on pull-to-refresh
+    // or reuse cache populated by the Account & plan subpage.
+    enabled: false,
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+  });
+  const effectiveCloudEmail = cloudAccountEmail || cloudStatusQuery.data?.account.email || null;
+  const avatarUrl = resolveSafeMobileAvatarUrl(currentUser?.avatarUrl);
+  const avatarInitials = resolveMobileAvatarInitials(currentUser, effectiveCloudEmail);
+  const settingsIconColor = resolvedTheme === "dark" ? "#dddddf" : "#363c44";
   const syncQueueScope = session?.baseUrl ?? "";
+
+  useEffect(() => {
+    onSubpageChange?.(activeTab !== null);
+  }, [activeTab, onSubpageChange]);
+
+  useEffect(() => () => {
+    onSubpageChangeRef.current?.(false);
+  }, []);
+
+  useEffect(() => {
+    setAvatarLoadFailed(false);
+  }, [avatarUrl]);
+
+  useEffect(() => {
+    setCloudAccountEmail(null);
+  }, [session?.baseUrl, session?.token]);
+
+  useEffect(() => {
+    if (!isCloudSession) return;
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      const previousState = appStateRef.current;
+      appStateRef.current = nextState;
+      if (previousState !== "active" && nextState === "active") {
+        void Promise.all([refreshSession(), cloudStatusQuery.refetch()]);
+      }
+    });
+    return () => subscription.remove();
+  }, [cloudStatusQuery.refetch, isCloudSession, refreshSession]);
+
+  const canPullToRefresh =
+    activeTab === "system"
+    || (isCloudSession && (activeTab === null || activeTab === "account"));
+
+  const handleRefresh = async () => {
+    if (!canPullToRefresh || isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      if (activeTab === "system") {
+        await Promise.all([
+          client ? instanceDiagnosticsQuery.refetch() : Promise.resolve(),
+          session ? syncDiagnosticsQuery.refetch() : Promise.resolve(),
+        ]);
+      } else if (isCloudSession) {
+        await Promise.all([
+          refreshSession(),
+          cloudStatusQuery.refetch(),
+        ]);
+      }
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
   const instanceDiagnosticsQuery = useQuery({
     queryKey: ["mobile", "system-info", "instance", session?.baseUrl],
     queryFn: async (): Promise<MobileInstanceDiagnostics> => {
@@ -181,22 +249,19 @@ export const SettingsView = ({
     refetchInterval: activeTab === "system" ? 10_000 : false,
   });
   const tabs: Array<{ key: SettingsTab; label: string; icon: ReactNode }> = [
-    { key: "general", label: "常规设置", icon: <SlidersHorizontal color="#059669" size={17} /> },
-    { key: "account", label: "登录设置", icon: <ShieldCheck color="#059669" size={17} /> },
+    { key: "general", label: "常规设置", icon: <SlidersHorizontal color={settingsIconColor} size={17} /> },
+    {
+      key: "account",
+      label: isCloudSession ? getMobileCloudAccountTabLabel(resolvedLocale) : "登录设置",
+      icon: <ShieldCheck color={settingsIconColor} size={17} />,
+    },
   ];
   const systemInfoCopy = getMobileSystemInfoText(localePreference);
   const systemInfoDescription = hasUpdate ? systemInfoCopy.updateAvailableDescription : systemInfoCopy.description;
   const activeTabItem = activeTab === "system"
-    ? { label: systemInfoCopy.title, icon: <Info color="#059669" size={17} /> }
+    ? { label: systemInfoCopy.title, icon: <Info color={settingsIconColor} size={17} /> }
     : tabs.find((tab) => tab.key === activeTab);
   const title = activeTabItem?.label ?? "我的";
-  const activeLocaleLabel = MOBILE_LOCALE_OPTIONS.find((option) => option.value === localePreference)?.label ?? "跟随系统";
-  const openLocalePicker = () => {
-    localeSelectRef.current?.measureInWindow((left, top, width, height) => {
-      setLocalePickerAnchor({ left, top: top + height + 4, width });
-      setLocalePickerOpen(true);
-    });
-  };
   const openFeedback = async () => {
     const [instanceResult, syncResult] = await Promise.all([
       instanceDiagnosticsQuery.data || !client
@@ -227,32 +292,17 @@ export const SettingsView = ({
     return () => subscription.remove();
   }, [activeTab, onClose]);
 
-  useEffect(() => {
-    if (activeTab !== "general") return;
-    let active = true;
-    void getMobileAttachmentCacheBytes()
-      .then((bytes) => {
-        if (active) setAttachmentCacheBytes(bytes);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [activeTab]);
-
-  const handleClearAttachmentCache = async () => {
-    if (clearingAttachmentCache) return;
-    setClearingAttachmentCache(true);
-    try {
-      await clearMobileAttachmentCache();
-      setAttachmentCacheBytes(await getMobileAttachmentCacheBytes().catch(() => 0));
-      Alert.alert("附件缓存已清理");
-    } catch {
-      Alert.alert("操作失败，请稍后再试");
-    } finally {
-      setClearingAttachmentCache(false);
-    }
-  };
+  const cloudEmailDisplay = effectiveCloudEmail || (currentUser?.username?.includes("@") ? currentUser.username : null);
+  const accountTitleName = currentUser?.displayName || cloudEmailDisplay || currentUser?.username || "—";
+  const accountSubtitle = isCloudSession
+    ? (cloudEmailDisplay || currentUser?.username || "")
+    : `@${currentUser?.username ?? "—"} · ${currentUser?.role === "owner" ? translate("实例管理员") : translate("成员")}`;
+  const cloudPlanSummary = isCloudSession
+    ? resolveMobileCloudPlanSummary(cloudStatusQuery.data, session)
+    : null;
+  const cloudPlanDisplay = cloudPlanSummary
+    ? formatMobileCloudPlanDisplay(cloudPlanSummary, resolvedLocale)
+    : null;
 
   const renderContent = () => {
     if (activeTab === "system") {
@@ -260,7 +310,6 @@ export const SettingsView = ({
         <View style={styles.settingsDetailList}>
           <SystemInfoCard
             connectionState={instanceDiagnosticsQuery.data ? "connected" : instanceDiagnosticsQuery.isError ? "failed" : "checking"}
-            defaultExpanded
             instance={instanceDiagnosticsQuery.data}
             instanceUrl={session?.baseUrl}
             sync={syncDiagnosticsQuery.data}
@@ -271,149 +320,64 @@ export const SettingsView = ({
     }
     if (activeTab === "general") {
       return (
-        <View style={styles.settingsDetailList}>
-          <SettingsGroup title="偏好设置" icon={<ImageIcon color="#047857" size={16} />}>
-            <View style={styles.settingsContentRow}>
-              <View style={styles.preferenceStack}>
-                <Text style={styles.settingsRowTitle}>{startupCopy.title}</Text>
-                <Pressable
-                  accessibilityLabel={startupCopy.title}
-                  accessibilityRole="button"
-                  disabled={!startupPreference || startupNotebook.saving}
-                  onPress={() => setStartupPicker("mode")}
-                  style={styles.settingsSelect}
-                >
-                  <Text style={styles.settingsSelectText}>{startupCopy[startupPreference?.mode ?? "all"]}</Text>
-                  <ChevronDown color="#64748b" size={18} />
-                </Pressable>
-                {startupPreference?.mode === "specific" && (
-                  <>
-                    <Pressable
-                      accessibilityLabel={startupCopy.chooseNotebook}
-                      accessibilityRole="button"
-                      disabled={!startupNotebookOptions.length || startupNotebook.saving}
-                      onPress={() => setStartupPicker("notebook")}
-                      style={styles.settingsSelect}
-                    >
-                      <Text numberOfLines={1} style={[styles.settingsSelectText, { flexShrink: 1 }]}>
-                        {fixedNotebook?.name ?? startupCopy.chooseNotebook}
-                      </Text>
-                      <ChevronDown color="#64748b" size={18} />
-                    </Pressable>
-                    {startupNotebook.notebooks && startupPreference.notebookId && !fixedNotebook && (
-                      <Text style={styles.settingsRowDescription}>{startupCopy.missing}</Text>
-                    )}
-                  </>
-                )}
-                {startupNotebook.saveFailed && <Text accessibilityRole="alert" style={styles.errorText}>{startupCopy.saveFailed}</Text>}
-              </View>
-            </View>
-            <View style={styles.settingsContentRow}>
-              <View style={styles.preferenceStack}>
-                <View style={styles.preferenceText}>
-                  <Text style={styles.settingsRowTitle}>界面语言</Text>
-                  <Text style={styles.settingsRowDescription}>切换产品界面的显示语言。</Text>
-                </View>
-                <Pressable accessibilityLabel="界面语言" accessibilityRole="button" onPress={openLocalePicker} ref={localeSelectRef} style={styles.settingsSelect}>
-                  <Text style={styles.settingsSelectText}>{activeLocaleLabel}</Text>
-                  <ChevronDown color="#64748b" size={18} />
-                </Pressable>
-              </View>
-            </View>
-            <View style={styles.settingsContentRow}>
-              <View style={styles.preferenceStack}>
-                <View style={styles.preferenceText}>
-                  <Text style={styles.settingsRowTitle}>压缩笔记内图片</Text>
-                  <Text style={styles.settingsRowDescription}>上传前将大图转为 WebP 以节省空间，自动保护长截图宽度并跳过小图与动图；关闭可始终保留原图。</Text>
-                </View>
-                <View style={styles.settingsSwitchStart}>
-                  <Switch accessibilityLabel={translate("是否压缩笔记内图片")} onValueChange={onImageCompressionChange} value={imageCompressionEnabled} />
-                </View>
-              </View>
-            </View>
-            <View style={styles.settingsContentRow}>
-              <View style={styles.preferenceStack}>
-                <View style={styles.preferenceText}>
-                  <Text style={styles.settingsRowTitle}>父笔记本中显示子笔记本笔记</Text>
-                  {showDescendantNotesSaveFailed ? <Text accessibilityRole="alert" style={styles.errorText}>无法保存“父笔记本中显示子笔记本笔记”设置，请稍后重试</Text> : null}
-                </View>
-                <View style={styles.settingsSwitchStart}>
-                  <Switch accessibilityLabel={translate("是否在父笔记本中显示子笔记本中的笔记")} onValueChange={onShowDescendantNotesChange} value={showDescendantNotes} />
-                </View>
-              </View>
-            </View>
-            <View style={styles.settingsContentRow}>
-              <View style={styles.preferenceStack}>
-                <View style={styles.preferenceText}>
-                  <Text style={styles.settingsRowTitle}>点击正文直接进入编辑</Text>
-                  <Text style={styles.settingsRowDescription}>开启后，在阅读页点击正文空白或文字位置即可直接在点击处落光标编辑；关闭时仍需双击正文或点击右下角编辑按钮。</Text>
-                </View>
-                <View style={styles.settingsSwitchStart}>
-                  <Switch accessibilityLabel={translate("是否在阅读页点击正文直接进入编辑")} onValueChange={onTapBodyToEditChange} value={tapBodyToEditEnabled} />
-                </View>
-              </View>
-            </View>
-            <View style={styles.settingsContentRow}>
-              <View style={styles.preferenceStack}>
-                <View style={styles.preferenceText}>
-                  <Text style={styles.settingsRowTitle}>切回应用时识别剪贴板链接</Text>
-                  <Text style={styles.settingsRowDescription}>开启后，切换回 EdgeEver 时会读取剪贴板中的网页链接并提示剪藏；关闭可避免系统弹出读取剪贴板提示。</Text>
-                </View>
-                <View style={styles.settingsSwitchStart}>
-                  <Switch accessibilityLabel={translate("是否在切回应用时识别剪贴板链接")} onValueChange={onClipboardUrlDetectionChange} value={clipboardUrlDetectionEnabled} />
-                </View>
-              </View>
-            </View>
-          </SettingsGroup>
-          <SettingsGroup title="存储与缓存" icon={<HardDrive color="#047857" size={16} />}>
-            <View style={styles.settingsContentRow}>
-              <View style={styles.preferenceStack}>
-                <View style={styles.preferenceText}>
-                  <Text style={styles.settingsRowTitle}>附件缓存</Text>
-                  <Text style={styles.settingsRowDescription}>
-                    {`已缓存 ${formatMobileAttachmentCacheSize(attachmentCacheBytes)}（上限 500 MB）`}
-                  </Text>
-                </View>
-                <View style={styles.settingsSwitchStart}>
-                  <SettingsActionButton
-                    disabled={clearingAttachmentCache || attachmentCacheBytes === 0}
-                    label="清理附件缓存"
-                    onPress={() => void handleClearAttachmentCache()}
-                  >
-                    {clearingAttachmentCache
-                      ? <ActivityIndicator color="#047857" size="small" />
-                      : <Trash2 color={attachmentCacheBytes === 0 ? "#94a3b8" : "#0f172a"} size={16} />}
-                  </SettingsActionButton>
-                </View>
-              </View>
-            </View>
-          </SettingsGroup>
-        </View>
+        <GeneralSettingsPanel
+          active
+          clipboardUrlDetectionEnabled={clipboardUrlDetectionEnabled}
+          imageCompressionEnabled={imageCompressionEnabled}
+          localePreference={localePreference}
+          onClipboardUrlDetectionChange={onClipboardUrlDetectionChange}
+          onImageCompressionChange={onImageCompressionChange}
+          onLocalePreferenceChange={onLocalePreferenceChange}
+          onShowDescendantNotesChange={onShowDescendantNotesChange}
+          onTapBodyToEditChange={onTapBodyToEditChange}
+          showDescendantNotes={showDescendantNotes}
+          showDescendantNotesSaveFailed={showDescendantNotesSaveFailed}
+          startupNotebook={startupNotebook}
+          tapBodyToEditEnabled={tapBodyToEditEnabled}
+        />
       );
     }
+
     return (
       <View style={styles.settingsDetailList}>
         <View style={styles.accountSummaryCard}>
-          <View style={styles.accountSummaryIcon}>
-            <UserRound color="#047857" size={19} />
+          <View style={localStyles.accountAvatarCircle}>
+            {avatarUrl && !avatarLoadFailed ? (
+              <Image
+                accessibilityIgnoresInvertColors
+                onError={() => setAvatarLoadFailed(true)}
+                source={{ uri: avatarUrl }}
+                style={styles.accountSummaryAvatar}
+              />
+            ) : avatarInitials ? (
+              <Text style={localStyles.accountAvatarInitials}>{avatarInitials}</Text>
+            ) : (
+              <UserRound color="#ffffff" size={20} />
+            )}
           </View>
-      <View style={styles.accountSummaryContent}>
-            <Text style={styles.accountSummaryTitle}>{translate("当前账户")}</Text>
-            <Text style={styles.accountSummaryName}>{currentUser?.displayName || currentUser?.username || "—"}</Text>
-        <Text style={styles.accountSummaryHelp}>
-              @{currentUser?.username ?? "—"} · {currentUser?.role === "owner" ? translate("实例管理员") : translate("成员")}
-            </Text>
+          <View style={styles.accountSummaryContent}>
+            <Text numberOfLines={1} style={styles.accountSummaryName}>{accountTitleName}</Text>
+            {accountSubtitle ? (
+              <Text numberOfLines={1} style={styles.accountSummaryHelp}>{accountSubtitle}</Text>
+            ) : null}
           </View>
         </View>
-        <View style={styles.settingsGroup}>
+        {isCloudSession ? (
+          <CloudAccountSettingsPanel
+            active
+            onAccountEmailResolved={setCloudAccountEmail}
+            onSignOut={onSignOut}
+          />
+        ) : (
           <AccountSecurityPanel active />
-        </View>
-        <View style={styles.settingsLogoutCard}>
-          <Pressable onPress={onSignOut} style={styles.settingsLogoutButton}>
-            <LogOut color="#ffffff" size={17} />
-            <Text style={styles.settingsLogoutText}>退出登录</Text>
-          </Pressable>
-        </View>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          onPress={onSignOut}
+          style={({ pressed }) => [styles.settingsLogoutCard, pressed && { opacity: 0.72 }]}
+        >
+          <Text style={styles.settingsLogoutText}>退出登录</Text>
+        </Pressable>
       </View>
     );
   };
@@ -426,22 +390,31 @@ export const SettingsView = ({
       style={styles.settingsScreen}
     >
       <View style={styles.settingsHeader}>
-        <Pressable accessibilityLabel="返回" onPress={() => activeTab ? setActiveTab(null) : onClose()} style={styles.settingsBackButton}>
-          <ChevronLeft color="#64748b" size={21} />
-        </Pressable>
-        <View style={styles.settingsHeaderTitle}>
-          {activeTab ? activeTabItem?.icon : <UserRound color="#047857" size={17} />}
-          <Text numberOfLines={1} style={styles.settingsTitle}>{title}</Text>
+        {activeTab !== null ? (
+          <Pressable
+            accessibilityLabel="返回"
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => setActiveTab(null)}
+            style={({ pressed }) => [localStyles.headerBackButton, pressed && localStyles.pressed]}
+          >
+            <ChevronLeft color="#525b66" size={21} />
+          </Pressable>
+        ) : null}
+        <View style={[styles.settingsHeaderTitle, activeTab === null && localStyles.rootHeaderTitle]}>
+          {activeTab ? activeTabItem?.icon : null}
+          <Text numberOfLines={1} style={[styles.settingsTitle, activeTab === null && localStyles.rootHeaderTitleText]}>{title}</Text>
         </View>
-        <Pressable
-          accessibilityLabel={resolvedTheme === "dark" ? "切换到浅色模式" : "切换到深色模式"}
-          accessibilityRole="button"
-          onPress={toggleTheme}
-          style={styles.settingsThemeButton}
-        >
-          {resolvedTheme === "dark" ? <Sun color="#64748b" size={19} /> : <Moon color="#64748b" size={19} />}
-          <Text numberOfLines={1} style={styles.settingsThemeText}>{resolvedTheme === "dark" ? "切换到浅色模式" : "切换到深色模式"}</Text>
-        </Pressable>
+        {activeTab === null ? (
+          <Pressable
+            accessibilityLabel={resolvedTheme === "dark" ? "切换到浅色模式" : "切换到深色模式"}
+            accessibilityRole="button"
+            onPress={toggleTheme}
+            style={({ pressed }) => [localStyles.themeIconButton, pressed && localStyles.pressed]}
+          >
+            {resolvedTheme === "dark" ? <Sun color="#525b66" size={19} /> : <Moon color="#525b66" size={19} />}
+          </Pressable>
+        ) : null}
       </View>
       {/* Android draws edge-to-edge, so the window no longer resizes for the
           keyboard; pad the scroll area instead. "padding" is used on both
@@ -451,18 +424,110 @@ export const SettingsView = ({
           avoiding view only knows its position inside this screen) plus a
           small clearance so the focused field does not touch the keyboard. */}
       <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={keyboardOffset + KEYBOARD_CLEARANCE} style={styles.viewBody}>
-      <ScrollView contentContainerStyle={styles.settingsScrollContent} keyboardShouldPersistTaps="handled" style={styles.viewBody}>
+      <ScrollView
+        contentContainerStyle={styles.settingsScrollContent}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={canPullToRefresh ? (
+          <RefreshControl
+            colors={[resolvedTheme === "dark" ? "#dddddf" : "#2a3037"]}
+            onRefresh={() => void handleRefresh()}
+            progressBackgroundColor={resolvedTheme === "dark" ? "#27282a" : "#ffffff"}
+            refreshing={isRefreshing}
+            tintColor={resolvedTheme === "dark" ? "#b6b6b8" : "#363c44"}
+          />
+        ) : undefined}
+        showsVerticalScrollIndicator={false}
+        style={styles.viewBody}
+      >
         {activeTab === null ? (
           <View style={styles.settingsDetailList}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setActiveTab("account")}
+              style={({ pressed }) => [localStyles.hubAccountCard, pressed && localStyles.pressed]}
+            >
+              <View style={localStyles.accountAvatarCircle}>
+                {avatarUrl && !avatarLoadFailed ? (
+                  <Image
+                    accessibilityIgnoresInvertColors
+                    onError={() => setAvatarLoadFailed(true)}
+                    source={{ uri: avatarUrl }}
+                    style={styles.accountSummaryAvatar}
+                  />
+                ) : avatarInitials ? (
+                  <Text style={localStyles.accountAvatarInitials}>{avatarInitials}</Text>
+                ) : (
+                  <UserRound color="#ffffff" size={20} />
+                )}
+              </View>
+              <View style={styles.accountSummaryContent}>
+                <View style={localStyles.hubAccountNameRow}>
+                  <Text numberOfLines={1} style={localStyles.hubAccountName}>{accountTitleName}</Text>
+                  {cloudPlanSummary && cloudPlanDisplay ? (
+                    <View
+                      style={[
+                        localStyles.hubPlanBadge,
+                        cloudPlanSummary.isAlert
+                          ? localStyles.hubPlanBadgeAlert
+                          : cloudPlanSummary.kind === "ultra"
+                            ? localStyles.hubPlanBadgeUltra
+                            : cloudPlanSummary.kind === "pro"
+                              ? localStyles.hubPlanBadgePro
+                              : null,
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          localStyles.hubPlanBadgeText,
+                          cloudPlanSummary.isAlert
+                            ? localStyles.hubPlanBadgeTextAlert
+                            : cloudPlanSummary.kind === "ultra"
+                              ? localStyles.hubPlanBadgeTextUltra
+                              : cloudPlanSummary.kind === "pro"
+                                ? localStyles.hubPlanBadgeTextPro
+                                : null,
+                        ]}
+                      >
+                        {cloudPlanDisplay.badge}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                {accountSubtitle ? (
+                  <Text numberOfLines={1} style={localStyles.hubAccountSub}>{accountSubtitle}</Text>
+                ) : null}
+                {cloudPlanDisplay?.detail ? (
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      localStyles.hubAccountPlanMeta,
+                      cloudPlanSummary?.isAlert && localStyles.hubAccountPlanMetaAlert,
+                    ]}
+                  >
+                    {cloudPlanDisplay.detail}
+                  </Text>
+                ) : null}
+              </View>
+              <ChevronRight color="#94a3b8" size={17} />
+            </Pressable>
+
             <View style={styles.settingsMenu}>
               {tabs.map((tab, index) => (
-                <Pressable key={tab.key} onPress={() => setActiveTab(tab.key)} style={[styles.settingsMenuRow, index > 0 && styles.settingsMenuRowBorder]}>
-                  <View style={styles.settingsMenuLabel}>
-                    <View style={styles.settingsMenuIcon}>{tab.icon}</View>
-                    <Text style={styles.settingsMenuText}>{tab.label}</Text>
-                  </View>
-                  <ChevronRight color="#94a3b8" size={17} />
-                </Pressable>
+                <View key={tab.key}>
+                  {index > 0 ? <View style={localStyles.menuDivider} /> : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setActiveTab(tab.key)}
+                    style={({ pressed }) => [localStyles.hubMenuRow, pressed && localStyles.pressed]}
+                  >
+                    <View style={styles.settingsMenuLabel}>
+                      <View style={styles.settingsMenuIcon}>{tab.icon}</View>
+                      <Text style={localStyles.hubMenuText}>{tab.label}</Text>
+                    </View>
+                    <ChevronRight color="#94a3b8" size={17} />
+                  </Pressable>
+                </View>
               ))}
             </View>
             <View style={styles.settingsMenu}>
@@ -471,147 +536,60 @@ export const SettingsView = ({
                 accessibilityLabel={hasUpdate ? `${systemInfoCopy.title}，${systemInfoCopy.updateAvailableTitle}` : systemInfoCopy.title}
                 accessibilityRole="button"
                 onPress={() => setActiveTab("system")}
-                style={styles.settingsMenuRow}
+                style={({ pressed }) => [localStyles.hubMenuRow, pressed && localStyles.pressed]}
               >
                 <View style={styles.settingsMenuLabel}>
-                  <View style={styles.settingsMenuIcon}><Info color="#059669" size={17} /></View>
+                  <View style={styles.settingsMenuIcon}><Info color={settingsIconColor} size={17} /></View>
                   <View style={styles.settingsFeedbackCopy}>
                     <View style={styles.settingsMenuTitleRow}>
-                      <Text style={styles.settingsMenuText}>{systemInfoCopy.title}</Text>
-                      {hasUpdate ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.updateDot} /> : null}
+                      <Text style={localStyles.hubMenuText}>{systemInfoCopy.title}</Text>
+                      {hasUpdate ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={localStyles.neutralUpdateDot} /> : null}
                     </View>
-                    <Text style={[styles.settingsFeedbackDescription, hasUpdate && styles.settingsUpdateDescription]}>
+                    <Text style={[styles.settingsFeedbackDescription, hasUpdate && localStyles.neutralUpdateDescription]}>
                       {systemInfoDescription}
                     </Text>
                   </View>
                 </View>
                 <ChevronRight color="#94a3b8" size={17} />
               </Pressable>
-              <Pressable accessibilityRole="link" onPress={() => void openFeedback()} style={[styles.settingsMenuRow, styles.settingsMenuRowBorder]}>
+              <View style={localStyles.menuDivider} />
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => void openFeedback()}
+                style={({ pressed }) => [localStyles.hubMenuRow, pressed && localStyles.pressed]}
+              >
                 <View style={styles.settingsMenuLabel}>
-                  <View style={[styles.settingsMenuIcon, styles.settingsFeedbackIcon]}><MessageSquare color="#64748b" size={17} /></View>
-                  <Text style={styles.settingsMenuText}>提个 Issue</Text>
+                  <View style={[styles.settingsMenuIcon, styles.settingsFeedbackIcon]}><MessageSquare color={settingsIconColor} size={17} /></View>
+                  <Text style={localStyles.hubMenuText}>提个 Issue</Text>
                 </View>
-                <ExternalLink color="#94a3b8" size={17} />
+                <ExternalLink color="#94a3b8" size={16} />
               </Pressable>
             </View>
           </View>
         ) : renderContent()}
       </ScrollView>
       </KeyboardAvoidingView>
-      {startupPicker === "mode" && startupPreference && (
-        <Modal animationType="fade" onRequestClose={() => setStartupPicker(null)} transparent visible>
-          <Pressable onPress={() => setStartupPicker(null)} style={styles.actionSheetBackdrop}>
-            <Pressable style={styles.actionSheet}>
-              <Text style={styles.actionSheetTitle}>{startupCopy.title}</Text>
-              {STARTUP_NOTEBOOK_MODES.map((mode) => (
-                <Pressable
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: startupPreference.mode === mode }}
-                  key={mode}
-                  onPress={() => {
-                    setStartupPicker(null);
-                    startupNotebook.onChange({ ...startupPreference, mode });
-                  }}
-                  style={[styles.localePickerOption, startupPreference.mode === mode && styles.localePickerOptionActive]}
-                >
-                  <Text style={styles.localePickerOptionText}>{startupCopy[mode]}</Text>
-                </Pressable>
-              ))}
-            </Pressable>
-          </Pressable>
-        </Modal>
-      )}
-      {startupPicker === "notebook" && startupPreference && (
-        <NotebookPickerModal
-          activeNotebookId={fixedNotebook?.id ?? ""}
-          includeAllNotes={false}
-          notebooks={startupNotebookOptions}
-          onClose={() => setStartupPicker(null)}
-          onSelect={(notebookId) => {
-            setStartupPicker(null);
-            startupNotebook.onChange({ ...startupPreference, notebookId });
-          }}
-          title={startupCopy.chooseNotebook}
-          visible
-        />
-      )}
-      <Modal animationType="fade" onRequestClose={() => setLocalePickerOpen(false)} statusBarTranslucent transparent visible={localePickerOpen && Boolean(localePickerAnchor)}>
-        <Pressable onPress={() => setLocalePickerOpen(false)} style={styles.localePickerBackdrop}>
-          {localePickerAnchor ? (
-            <View style={[styles.localePickerMenu, localePickerAnchor]}>
-              {MOBILE_LOCALE_OPTIONS.map((option) => {
-                const active = localePreference === option.value;
-                return (
-                  <Pressable
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: active }}
-                    key={option.value}
-                    onPress={() => {
-                      onLocalePreferenceChange(option.value);
-                      setLocalePickerOpen(false);
-                    }}
-                    style={[styles.localePickerOption, active && styles.localePickerOptionActive]}
-                  >
-                    <Text style={[styles.localePickerOptionText, active && styles.localePickerOptionTextActive]}>{option.label}</Text>
-                    {active ? <Check color="#047857" size={16} /> : null}
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-        </Pressable>
-      </Modal>
     </View>
   );
 };
 
-const SettingsGroup = ({ children, icon, title }: { children: ReactNode; icon?: ReactNode; title?: string }) => (
-  <View style={styles.settingsGroup}>
-    {title ? <View style={styles.settingsGroupHeader}>{icon}<Text style={styles.settingsGroupTitle}>{title}</Text></View> : null}
-    {children}
-  </View>
-);
-
-
-const SettingsActionButton = ({
-  children,
-  disabled = false,
-  label,
-  onPress,
-}: {
-  children: ReactNode;
-  disabled?: boolean;
-  label: string;
-  onPress: () => void;
-}) => (
-  <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.actionButton, disabled && styles.buttonDisabled]}>
-    {children}
-    <Text style={styles.actionButtonText}>{label}</Text>
-  </Pressable>
-);
-
 const SystemInfoCard = ({
   connectionState,
-  defaultExpanded = false,
   instance,
   instanceUrl,
   sync,
 }: {
   connectionState: "checking" | "connected" | "failed";
-  defaultExpanded?: boolean;
   instance?: MobileInstanceDiagnostics;
   instanceUrl?: string;
   sync?: MobileSyncDiagnostics;
 }) => {
   const [copied, setCopied] = useState(false);
-  const [expanded, setExpanded] = useState(defaultExpanded);
   const { checkForUpdate, hasUpdate, openUpdate, status, updateKind } = useMobileUpdate();
   const localePreference = useMobileLocalePreference();
   const locale = getResolvedMobileLocale(localePreference);
   const copy = getMobileSystemInfoText(localePreference);
   const infoGroups = getMobileSystemInfoGroups(localePreference, { connectionState, instance, instanceUrl, sync });
-  const description = hasUpdate ? copy.updateAvailableDescription : copy.description;
   const checking = status === "checking";
   const downloading = status === "downloading";
   const checkLabel = checking
@@ -636,81 +614,94 @@ const SystemInfoCard = ({
   };
 
   return (
-    <View style={styles.settingsGroup}>
-      <Pressable accessibilityState={{ expanded }} onPress={() => setExpanded((value) => !value)} style={styles.settingsAccordionHeader}>
-        <View style={styles.settingsLinkCopy}>
-          <View style={styles.settingsGroupHeader}>
-            <Info color="#047857" size={16} />
-            <Text style={styles.settingsGroupTitle}>{copy.title}</Text>
-            {hasUpdate ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.updateDot} /> : null}
-          </View>
-          <Text style={[styles.settingsLinkDescription, hasUpdate && styles.settingsUpdateDescription]}>{description}</Text>
-        </View>
-        {expanded ? <ChevronDown color="#94a3b8" size={17} /> : <ChevronRight color="#94a3b8" size={17} />}
-      </Pressable>
-      {expanded ? (
-        <View style={styles.settingsAccordionContent}>
-          <SettingsActionButton label={copied ? getMobileCatalog(locale).common.copied : getMobileCatalog(locale).systemInfo.copy} onPress={copySystemInfo}>
-            {copied ? <ShieldCheck color="#047857" size={16} /> : <Copy color="#0f172a" size={16} />}
-          </SettingsActionButton>
-          {hasUpdate ? (
-            <SettingsActionButton
-              disabled={downloading}
-              label={openUpdateLabel}
-              onPress={() => void openUpdate()}
-            >
-              {downloading
-                ? <ActivityIndicator color="#047857" size="small" />
-                : updateKind === "install"
-                  ? <ExternalLink color="#047857" size={16} />
-                  : <RefreshCw color="#047857" size={16} />}
-            </SettingsActionButton>
-          ) : null}
-          <SettingsActionButton
-            disabled={checking || downloading}
-            label={checkLabel}
-            onPress={() => void checkForUpdate()}
-          >
-            {checking ? <ActivityIndicator color="#047857" size="small" /> : <RefreshCw color="#047857" size={16} />}
-          </SettingsActionButton>
-          {infoGroups.map((group) => <MobileSystemInfoSection group={group} key={group.id} />)}
-        </View>
+    <View style={localStyles.systemInfoContainer}>
+      {hasUpdate ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={downloading}
+          onPress={() => void openUpdate()}
+          style={({ pressed }) => [
+            localStyles.systemPrimaryPill,
+            downloading && localStyles.disabled,
+            pressed && localStyles.pressed,
+          ]}
+        >
+          {downloading
+            ? <ActivityIndicator color="#ffffff" size="small" />
+            : updateKind === "install"
+              ? <ExternalLink color="#ffffff" size={16} />
+              : <RefreshCw color="#ffffff" size={16} />}
+          <Text style={localStyles.systemPrimaryPillText}>{openUpdateLabel}</Text>
+        </Pressable>
       ) : null}
+      <View style={localStyles.systemActionRow}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void copySystemInfo()}
+          style={({ pressed }) => [localStyles.systemActionPill, pressed && localStyles.pressed]}
+        >
+          {copied ? <Check color="#2a3037" size={15} /> : <Copy color="#363c44" size={15} />}
+          <Text numberOfLines={1} style={localStyles.systemActionPillText}>
+            {copied ? getMobileCatalog(locale).common.copied : getMobileCatalog(locale).systemInfo.copy}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          disabled={checking || downloading}
+          onPress={() => void checkForUpdate()}
+          style={({ pressed }) => [
+            localStyles.systemActionPill,
+            (checking || downloading) && localStyles.disabled,
+            pressed && localStyles.pressed,
+          ]}
+        >
+          {checking ? <ActivityIndicator color="#363c44" size="small" /> : <RefreshCw color="#363c44" size={15} />}
+          <Text numberOfLines={1} style={localStyles.systemActionPillText}>{checkLabel}</Text>
+        </Pressable>
+      </View>
+      {infoGroups.map((group) => <MobileSystemInfoSection group={group} key={group.id} />)}
     </View>
   );
 };
 
 const MobileSystemInfoSection = ({ group }: { group: MobileSystemInfoGroup }) => {
   return (
-    <View style={styles.systemInfoSection}>
-      <View style={styles.systemInfoSectionHeader}>
+    <View style={localStyles.sysSectionBlock}>
+      <View style={localStyles.sysSectionEyebrowRow}>
         {group.id === "cloud"
-          ? <Cloud color="#047857" size={16} />
+          ? <Cloud color="#525b66" size={14} />
           : group.id === "client"
-            ? <MonitorSmartphone color="#047857" size={16} />
-            : <Activity color="#047857" size={16} />}
-        <View style={styles.systemInfoSectionCopy}>
-          <Text style={styles.systemInfoSectionTitle}>{group.title}</Text>
-          <Text style={styles.systemInfoSectionDescription}>{group.description}</Text>
-        </View>
+            ? <MonitorSmartphone color="#525b66" size={14} />
+            : <Activity color="#525b66" size={14} />}
+        <Text style={localStyles.sysSectionEyebrow}>{group.title}</Text>
       </View>
-      {group.notice ? (
-        <View accessibilityLiveRegion="polite" style={styles.systemInfoNotice}>
-          <Info color="#94a3b8" size={14} />
-          <Text style={styles.systemInfoNoticeText}>{group.notice}</Text>
-        </View>
-      ) : null}
-      <View style={styles.systemInfoRows}>
-        {layoutMobileSystemInfoRows(group.items, group.columns).map((rowItems, rowIndex) => (
-          <View key={`${group.id}-row-${rowIndex}`} style={styles.systemInfoRow}>
-            {rowItems.map((item) => (
-              <View key={item.label} style={[styles.systemInfoCell, item.wide && group.columns === 3 && styles.systemInfoWideCell]}>
-                <Text style={styles.systemInfoItemLabel}>{item.label}</Text>
-                <Text selectable style={[styles.systemInfoListValue, item.mono && styles.systemInfoMonoValue]}>{item.value}</Text>
-              </View>
-            ))}
+      <View style={localStyles.sysSectionCard}>
+        {group.notice ? (
+          <View accessibilityLiveRegion="polite" style={localStyles.sysNoticeBanner}>
+            <Info color="#525b66" size={14} />
+            <Text style={localStyles.sysNoticeText}>{group.notice}</Text>
           </View>
-        ))}
+        ) : null}
+        {group.items.map((item, index) => {
+          const stacked = Boolean(item.fullWidth || item.value.length > 28);
+          return (
+            <View key={item.label}>
+              {index > 0 ? <View style={localStyles.sysRowDivider} /> : null}
+              <View style={stacked ? localStyles.sysKvRowStacked : localStyles.sysKvRow}>
+                <Text style={localStyles.sysKvLabel}>{item.label}</Text>
+                <Text
+                  selectable
+                  style={[
+                    stacked ? localStyles.sysKvValueStacked : localStyles.sysKvValue,
+                    item.mono && localStyles.sysKvMono,
+                  ]}
+                >
+                  {item.value}
+                </Text>
+              </View>
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -802,52 +793,6 @@ const getMobileObjectStorage = (health: InstanceHealth | undefined, locale: Mobi
     case "s3": return getMobileCatalog(locale).systemInfo.objectStorageBackends.builtin_s3;
     default: return unknown;
   }
-};
-
-const layoutMobileSystemInfoRows = (items: MobileSystemInfoItem[], columns: number) => {
-  const rows: MobileSystemInfoItem[][] = [];
-  let buffer: MobileSystemInfoItem[] = [];
-  const pushBufferedRows = () => {
-    if (buffer.length === 0) return;
-    if (columns === 3 && buffer.some((item) => item.wide)) {
-      let row: MobileSystemInfoItem[] = [];
-      let occupiedColumns = 0;
-      for (const item of buffer) {
-        const itemColumns = item.wide ? 2 : 1;
-        if (occupiedColumns + itemColumns > columns) {
-          rows.push(row);
-          row = [];
-          occupiedColumns = 0;
-        }
-        row.push(item);
-        occupiedColumns += itemColumns;
-      }
-      if (row.length > 0) rows.push(row);
-      buffer = [];
-      return;
-    }
-    const rowCount = Math.ceil(buffer.length / columns);
-    const baseRowSize = Math.floor(buffer.length / rowCount);
-    const extraItems = buffer.length % rowCount;
-    let offset = 0;
-    for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
-      const rowSize = baseRowSize + (rowIndex < extraItems ? 1 : 0);
-      rows.push(buffer.slice(offset, offset + rowSize));
-      offset += rowSize;
-    }
-    buffer = [];
-  };
-
-  for (const item of items) {
-    if (item.fullWidth) {
-      pushBufferedRows();
-      rows.push([item]);
-      continue;
-    }
-    buffer.push(item);
-  }
-  pushBufferedRows();
-  return rows;
 };
 
 const getMobileSystemInfoGroups = (
@@ -992,6 +937,289 @@ const buildMobileFeedbackUrl = (
       ? "The following information was generated by EdgeEver to help diagnose the issue."
       : "以下信息由 EdgeEver 自动生成，可帮助定位问题。",
     titlePrefix: english ? "[Feedback] " : "[反馈] ",
-    client: "Android",
+    client: Platform.OS === "ios" ? "iOS" : "Android",
   });
+};
+
+const baseSettingsLocalStyles = StyleSheet.create({
+  headerBackButton: {
+    alignItems: "center",
+    borderRadius: 10,
+    height: 40,
+    justifyContent: "center",
+    marginRight: 4,
+    width: 40,
+  },
+  rootHeaderTitle: {
+    paddingLeft: 6,
+  },
+  rootHeaderTitleText: {
+    color: "#2a3037",
+    fontSize: 18,
+    fontWeight: "800",
+  },
+  themeIconButton: {
+    alignItems: "center",
+    backgroundColor: "#f3f5f8",
+    borderColor: "#e4e7ec",
+    borderRadius: 22,
+    borderWidth: 1,
+    height: 44,
+    justifyContent: "center",
+    width: 44,
+  },
+  hubAccountCard: {
+    alignItems: "center",
+    backgroundColor: "#ffffff",
+    borderColor: "#e2e8f0",
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  accountAvatarCircle: {
+    alignItems: "center",
+    backgroundColor: "#2a3037",
+    borderRadius: 999,
+    height: 48,
+    justifyContent: "center",
+    overflow: "hidden",
+    width: 48,
+  },
+  accountAvatarInitials: {
+    color: "#ffffff",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  hubAccountNameRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+    minWidth: 0,
+  },
+  hubAccountName: {
+    color: "#2a3037",
+    flexShrink: 1,
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  hubPlanBadge: {
+    backgroundColor: "#f1f5f9",
+    borderColor: "#e2e8f0",
+    borderRadius: 999,
+    borderWidth: 1,
+    flexShrink: 0,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  hubPlanBadgePro: {
+    backgroundColor: "#e2e8f0",
+    borderColor: "#cbd5e1",
+  },
+  hubPlanBadgeUltra: {
+    backgroundColor: "#2a3037",
+    borderColor: "#2a3037",
+  },
+  hubPlanBadgeAlert: {
+    backgroundColor: "#fef2f2",
+    borderColor: "#fecaca",
+  },
+  hubPlanBadgeText: {
+    color: "#525b66",
+    fontSize: 11,
+    fontWeight: "600",
+    lineHeight: 15,
+  },
+  hubPlanBadgeTextPro: {
+    color: "#2a3037",
+  },
+  hubPlanBadgeTextUltra: {
+    color: "#ffffff",
+  },
+  hubPlanBadgeTextAlert: {
+    color: "#dc2626",
+  },
+  hubAccountSub: {
+    color: "#525b66",
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 2,
+  },
+  hubAccountPlanMeta: {
+    color: "#64748b",
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 2,
+  },
+  hubAccountPlanMetaAlert: {
+    color: "#dc2626",
+    fontWeight: "500",
+  },
+  hubMenuRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    minHeight: 58,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  hubMenuText: {
+    color: "#2a3037",
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  menuDivider: {
+    backgroundColor: "#f1f5f9",
+    height: 1,
+    marginLeft: 60,
+  },
+  neutralUpdateDot: {
+    backgroundColor: "#2a3037",
+    borderColor: "#ffffff",
+    borderRadius: 5,
+    borderWidth: 1,
+    height: 8,
+    marginLeft: 2,
+    width: 8,
+  },
+  neutralUpdateDescription: {
+    color: "#2a3037",
+    fontWeight: "600",
+  },
+  systemInfoContainer: {
+    gap: 16,
+  },
+  systemActionRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  systemActionPill: {
+    alignItems: "center",
+    backgroundColor: "#ffffff",
+    borderColor: "#e2e8f0",
+    borderRadius: 12,
+    borderWidth: 1,
+    flex: 1,
+    flexDirection: "row",
+    gap: 7,
+    justifyContent: "center",
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  systemActionPillText: {
+    color: "#2a3037",
+    fontSize: 13.5,
+    fontWeight: "600",
+  },
+  systemPrimaryPill: {
+    alignItems: "center",
+    backgroundColor: "#2a3037",
+    borderRadius: 12,
+    flexDirection: "row",
+    gap: 8,
+    justifyContent: "center",
+    minHeight: 46,
+    paddingHorizontal: 16,
+  },
+  systemPrimaryPillText: {
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  sysSectionBlock: {
+    gap: 8,
+  },
+  sysSectionEyebrowRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 6,
+    paddingHorizontal: 6,
+  },
+  sysSectionEyebrow: {
+    color: "#525b66",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  sysSectionCard: {
+    backgroundColor: "#ffffff",
+    borderColor: "#e2e8f0",
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  sysNoticeBanner: {
+    alignItems: "flex-start",
+    backgroundColor: "#f3f5f8",
+    borderBottomColor: "#e2e8f0",
+    borderBottomWidth: 1,
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  sysNoticeText: {
+    color: "#525b66",
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  sysRowDivider: {
+    backgroundColor: "#f1f5f9",
+    height: 1,
+    marginLeft: 16,
+  },
+  sysKvRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 12,
+    justifyContent: "space-between",
+    minHeight: 44,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+  },
+  sysKvRowStacked: {
+    gap: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+  },
+  sysKvLabel: {
+    color: "#525b66",
+    flexShrink: 0,
+    fontSize: 13,
+    fontWeight: "500",
+  },
+  sysKvValue: {
+    color: "#2a3037",
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: "600",
+    textAlign: "right",
+  },
+  sysKvValueStacked: {
+    color: "#2a3037",
+    fontSize: 13.5,
+    fontWeight: "600",
+    lineHeight: 19,
+  },
+  sysKvMono: {
+    fontVariant: ["tabular-nums"],
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+  pressed: {
+    opacity: 0.72,
+  },
+});
+
+let localStyles = baseSettingsLocalStyles;
+let settingsLocalStylesTheme: MobileResolvedTheme = "light";
+
+const refreshSettingsLocalStyles = (theme: MobileResolvedTheme) => {
+  if (settingsLocalStylesTheme !== theme) {
+    localStyles = resolveMobileThemeStyles(baseSettingsLocalStyles, theme);
+    settingsLocalStylesTheme = theme;
+  }
 };

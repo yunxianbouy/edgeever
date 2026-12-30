@@ -228,4 +228,177 @@ final class LocalMirrorTests: XCTestCase {
         let updatePayload = try items[0].updatePayload()
         XCTAssertEqual(updatePayload.contentMarkdown, "newer local content")
     }
+
+    func testAsSummaryPreservesAndDerivesMemoTypesFromCachedMarkdown() throws {
+        let now = EdgeEverDate.nowString()
+
+        let prose = MemoDetail.localPlaceholder(
+            id: "m-prose",
+            notebookId: "nb",
+            title: "Plain",
+            contentMarkdown: "Hello world",
+            tags: [],
+            createdAt: now
+        ).asSummary()
+        XCTAssertNil(prose.diagramKind)
+        XCTAssertNil(prose.structuredTable)
+        XCTAssertNil(prose.poster)
+        XCTAssertNil(prose.whiteboard)
+        XCTAssertNil(prose.infographic)
+        XCTAssertNil(MemoCardContent(memo: prose, language: .chinese).resolveMemoTypePresentation())
+
+        let diagramJSON = #"{"schemaVersion":1,"kind":"mind-map","nodes":[{"id":"r","label":"主题"},{"id":"c1","label":"规划","parentId":"r"},{"id":"c2","label":"执行","parentId":"r"}],"edges":[{"id":"e1","source":"r","target":"c1"},{"id":"e2","source":"r","target":"c2"}]}"#
+        let encodedDiagram = Data(diagramJSON.utf8)
+            .base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        let diagramSummary = MemoDetail.localPlaceholder(
+            id: "m-diagram",
+            notebookId: "nb",
+            title: "Roadmap",
+            contentMarkdown: "<!-- edgeever-diagram-v1:\(encodedDiagram) -->",
+            tags: [],
+            createdAt: now
+        ).asSummary()
+        XCTAssertEqual(diagramSummary.diagramKind, "mind-map")
+        XCTAssertEqual(diagramSummary.diagramPreview?.nodeCount, 3)
+        XCTAssertEqual(diagramSummary.diagramPreview?.edgeCount, 2)
+        XCTAssertEqual(diagramSummary.diagramPreview?.labels, ["规划", "执行"])
+        let diagramPresentation = MemoCardContent(memo: diagramSummary, language: .chinese).resolveMemoTypePresentation()
+        XCTAssertEqual(diagramPresentation?.kind, .mindMap)
+        XCTAssertEqual(diagramPresentation?.label, "思维导图")
+        XCTAssertEqual(diagramPresentation?.countsText, "3 节点 · 2 连线")
+        XCTAssertEqual(diagramPresentation?.detailText, "规划 · 执行")
+
+        let posterSummary = MemoDetail.localPlaceholder(
+            id: "m-poster",
+            notebookId: "nb",
+            title: "Poster",
+            contentMarkdown: "Headline\n\n<!-- edgeever-poster-v1:e30 -->",
+            tags: [],
+            createdAt: now
+        ).asSummary()
+        XCTAssertEqual(posterSummary.poster, true)
+        XCTAssertEqual(MemoCardContent(memo: posterSummary, language: .english).resolveMemoTypePresentation()?.label, "Poster")
+
+        let whiteboardSummary = MemoDetail.localPlaceholder(
+            id: "m-whiteboard",
+            notebookId: "nb",
+            title: "Board",
+            contentMarkdown: "<!-- edgeever-whiteboard-v1:e30 -->",
+            tags: [],
+            createdAt: now
+        ).asSummary()
+        XCTAssertEqual(whiteboardSummary.whiteboard, true)
+        XCTAssertEqual(MemoCardContent(memo: whiteboardSummary, language: .chinese).resolveMemoTypePresentation()?.label, "白板")
+
+        let infographicSummary = MemoDetail.localPlaceholder(
+            id: "m-info",
+            notebookId: "nb",
+            title: "Chart",
+            contentMarkdown: "```infographic\ninfographic list-row\n```\n\n<!-- edgeever-infographic-v1:e30 -->",
+            tags: [],
+            createdAt: now
+        ).asSummary()
+        XCTAssertEqual(infographicSummary.infographic, true)
+        let infoPresentation = MemoCardContent(memo: infographicSummary, language: .chinese).resolveMemoTypePresentation()
+        XCTAssertEqual(infoPresentation?.label, "信息图")
+        XCTAssertEqual(infoPresentation?.fallbackPreviewText, "信息图")
+
+        var serverTable = MemoDetail.localPlaceholder(
+            id: "m-table",
+            notebookId: "nb",
+            title: "Tasks",
+            contentMarkdown: "",
+            tags: [],
+            createdAt: now
+        )
+        serverTable.structuredTable = true
+        serverTable.tablePreview = TableSummaryPreview(fieldCount: 4, recordCount: 12, fieldNames: ["任务", "状态"])
+        let tablePresentation = MemoCardContent(memo: serverTable.asSummary(), language: .english).resolveMemoTypePresentation()
+        XCTAssertEqual(tablePresentation?.kind, .table)
+        XCTAssertEqual(tablePresentation?.label, "Database")
+        XCTAssertEqual(tablePresentation?.countsText, "12 records · 4 fields")
+        XCTAssertEqual(tablePresentation?.detailText, "任务 · 状态")
+    }
+
+    func testMemoCardListTagsRespectDensityMaxVisibleAndSelectedTagFilter() {
+        let now = EdgeEverDate.nowString()
+        let memo = MemoDetail.localPlaceholder(
+            id: "m-tags",
+            notebookId: "nb",
+            title: "Tagged Note",
+            contentMarkdown: "Body",
+            tags: [" Work ", "", "work", "Ideas", "Todo", "Later"],
+            createdAt: now
+        ).asSummary()
+
+        XCTAssertEqual(
+            MemoCardContent(memo: memo, density: .compact).resolveListTags(),
+            MemoListTagPresentation(visible: [], overflowCount: 0)
+        )
+        XCTAssertEqual(
+            MemoCardContent(memo: memo, density: .preview).resolveListTags(),
+            MemoListTagPresentation(visible: ["Work", "Ideas"], overflowCount: 2)
+        )
+        XCTAssertEqual(
+            MemoCardContent(memo: memo, density: .preview, selectedTag: " work ").resolveListTags(),
+            MemoListTagPresentation(visible: ["Ideas", "Todo"], overflowCount: 1)
+        )
+
+        let singleTagMemo = MemoDetail.localPlaceholder(
+            id: "m-single-tag",
+            notebookId: "nb",
+            title: "Single Tag",
+            contentMarkdown: "Body",
+            tags: ["Project"],
+            createdAt: now
+        ).asSummary()
+        XCTAssertEqual(
+            MemoCardContent(memo: singleTagMemo, density: .preview, selectedTag: "PROJECT").resolveListTags(),
+            MemoListTagPresentation(visible: [], overflowCount: 0)
+        )
+    }
+
+    func testMemoCardTimestampOmitsUpdatedPrefixAndKeepsCreatedPrefix() {
+        let memo = MemoDetail.localPlaceholder(
+            id: "m-time",
+            notebookId: "nb",
+            title: "Time Note",
+            contentMarkdown: "Body",
+            tags: [],
+            createdAt: "2020-08-30T12:34:00.000Z"
+        ).asSummary()
+
+        let updatedZh = MemoCardContent(
+            memo: memo,
+            locale: Locale(identifier: "zh_CN"),
+            isEnglish: false,
+            language: .chinese,
+            sort: .updatedDesc
+        ).formattedTimestampText()
+        XCTAssertTrue(updatedZh.contains("2020"))
+        XCTAssertFalse(updatedZh.contains("更新"))
+        XCTAssertFalse(updatedZh.contains("创建"))
+
+        let createdZh = MemoCardContent(
+            memo: memo,
+            locale: Locale(identifier: "zh_CN"),
+            isEnglish: false,
+            language: .chinese,
+            sort: .createdDesc
+        ).formattedTimestampText()
+        XCTAssertTrue(createdZh.hasPrefix("创建 "))
+        XCTAssertTrue(createdZh.contains("2020"))
+
+        let createdEn = MemoCardContent(
+            memo: memo,
+            locale: Locale(identifier: "en_US"),
+            isEnglish: true,
+            language: .english,
+            sort: .createdAsc
+        ).formattedTimestampText()
+        XCTAssertTrue(createdEn.hasPrefix("Created "))
+    }
 }

@@ -18,6 +18,7 @@ import {
   listMobileSyncQueueItems,
 } from "../../lib/sync-queue";
 import type { MobileMemoUpdatePayload } from "../workspace-memo-cache";
+import type { SelectionMovePreviousEntry, SelectionMoveUndoGroup } from "./selection-move-utils";
 
 type MobileMemoListCacheSnapshot = Array<[QueryKey, InfiniteData<ListMemosResponse> | undefined]>;
 
@@ -26,6 +27,8 @@ export function useWorkspaceMutations({
   client,
   dataScope,
   memoView,
+  onMoveError,
+  onMoveSuccess,
   queryClient,
   refreshSyncQueueItems,
   resolvedLocale,
@@ -45,6 +48,8 @@ export function useWorkspaceMutations({
   client: ReturnType<typeof useSession>["client"];
   dataScope: string;
   memoView: "notebook" | "trash";
+  onMoveError?: (message: string) => void;
+  onMoveSuccess?: (result: { count: number; notebookId: string; previousMoves: SelectionMovePreviousEntry[] }) => void;
   queryClient: QueryClient;
   refreshSyncQueueItems: () => Promise<unknown>;
   resolvedLocale: MobileLocale;
@@ -193,16 +198,49 @@ export function useWorkspaceMutations({
   });
 
   const moveMemosMutation = useMutation({
-    mutationFn: async ({ memoIds, notebookId }: { memoIds: string[]; notebookId: string }) => {
+    mutationFn: async ({
+      memoIds,
+      notebookId,
+    }: {
+      memoIds: string[];
+      notebookId: string;
+      previousMoves: SelectionMovePreviousEntry[];
+    }) => {
       if (!client) {
         throw new Error("Client is not ready");
       }
 
       return client.moveMemos({ memoIds, notebookId });
     },
-    onSuccess: async () => {
+    onSuccess: async (_data, variables) => {
       await invalidateWorkspace();
       clearSelection();
+      onMoveSuccess?.({
+        count: variables.memoIds.length,
+        notebookId: variables.notebookId,
+        previousMoves: variables.previousMoves,
+      });
+    },
+    onError: () => {
+      onMoveError?.("移动失败，请重试");
+    },
+  });
+
+  const undoMoveMemosMutation = useMutation({
+    mutationFn: async (groups: SelectionMoveUndoGroup[]) => {
+      if (!client) {
+        throw new Error("Client is not ready");
+      }
+      for (const group of groups) {
+        await client.moveMemos({ memoIds: group.memoIds, notebookId: group.notebookId });
+      }
+      return groups;
+    },
+    onSuccess: async () => {
+      await invalidateWorkspace();
+    },
+    onError: () => {
+      Alert.alert("撤销失败", "请检查网络后重试");
     },
   });
 
@@ -218,6 +256,32 @@ export function useWorkspaceMutations({
     onSuccess: async () => {
       await invalidateWorkspace();
       clearSelection();
+    },
+  });
+
+  const mergeMemosMutation = useMutation({
+    mutationFn: async ({ memoIds, notebookId }: { memoIds: string[]; notebookId?: string }) => {
+      if (!client) {
+        throw new Error("Client is not ready");
+      }
+      if (memoIds.some((memoId) => memoId.startsWith("local:"))) {
+        throw new Error("LOCAL_UNSYNCED");
+      }
+
+      return client.mergeMemos({ memoIds, notebookId });
+    },
+    onSuccess: async (data) => {
+      await upsertLocalMemo(dataScope, data.memo);
+      await invalidateWorkspace();
+      clearSelection();
+      setSelectedMemoId(data.memo.id);
+    },
+    onError: (error) => {
+      if (error instanceof Error && error.message === "LOCAL_UNSYNCED") {
+        Alert.alert("合并失败", "请等待笔记同步完成。");
+        return;
+      }
+      Alert.alert("合并失败", error instanceof Error && error.message.trim() ? error.message : "请检查网络后重试");
     },
   });
 
@@ -427,6 +491,8 @@ export function useWorkspaceMutations({
     restoreMemoMutation,
     shareMemoMutation,
     moveMemosMutation,
+    undoMoveMemosMutation,
+    mergeMemosMutation,
     pinMemosMutation,
     deleteMemosMutation,
     handleDeleteMemo,
