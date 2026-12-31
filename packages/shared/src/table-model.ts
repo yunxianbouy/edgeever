@@ -1,4 +1,5 @@
 import { Base64 } from "js-base64";
+import { normalizeSourceModifiedAt } from "./resource-timestamps";
 import type { Formula, TableFunction, TableRule } from "./table-formula";
 import type { TableHistory } from "./table-history";
 import type { TableSelectColor } from "./table-select-color";
@@ -14,7 +15,10 @@ import {
 
 export const TABLE_SCHEMA_VERSION = 1 as const;
 export const TABLE_FIELD_LIMIT = 40;
-export const TABLE_RECORD_LIMIT = 2000;
+export const LEGACY_TABLE_HYDRATION_LIMIT = 2000;
+export const TABLE_RECORD_LIMIT = 20000;
+export const TABLE_VERSION_WINDOW_CHANGES = 5000;
+export const TABLE_VERSION_WINDOW_DAYS = 30;
 export const TABLE_FIELD_TYPES = ["text", "number", "checkbox", "date", "datetime", "select", "multiSelect", "url", "attachment"] as const;
 export const TABLE_FILTER_OPERATORS = ["contains", "eq", "empty", "notEmpty"] as const;
 export const TABLE_ATTACHMENT_LIMIT = 10;
@@ -27,6 +31,7 @@ export type TableAttachment = {
   filename: string;
   mimeType: string;
   byteSize: number;
+  sourceModifiedAt?: string | null;
 };
 export type TableCellValue = string | number | boolean | null | string[] | TableAttachment[];
 export const isSelectLikeFieldType = (type: TableFieldType): boolean => type === "select" || type === "multiSelect";
@@ -52,6 +57,30 @@ export type TableField = {
 export type TableRecord = {
   id: string;
   cells: Record<string, TableCellValue>;
+};
+
+export type TableQueryRequest = {
+  view: {
+    match: "all" | "any";
+    filters: unknown[];
+    sorts: unknown[];
+  };
+  revision?: number;
+  cursor?: string;
+  week?: [string, string];
+  includeTotal?: boolean;
+};
+
+export type TableQueryPage = {
+  revision: number;
+  schemaRevision: number;
+  generation: string | null;
+  positions: number[];
+  sourceRowCount: number;
+  matchedRowCount?: number;
+  header: TableDocument;
+  records: TableRecord[];
+  next: string | null;
 };
 
 export type TableFilter = {
@@ -172,11 +201,13 @@ export const cleanAttachment = (value: unknown): TableAttachment | null => {
   const mimeType = typeof value.mimeType === "string" ? value.mimeType.replace(/\s+/g, " ").trim().slice(0, 120) : "";
   const byteSize = typeof value.byteSize === "number" ? value.byteSize : Number(value.byteSize);
   if (!Number.isFinite(byteSize) || byteSize < 0) return null;
+  const sourceModifiedAt = normalizeSourceModifiedAt(value.sourceModifiedAt);
   return {
     resourceId: value.resourceId,
     filename,
     mimeType,
     byteSize: Math.min(Math.floor(byteSize), ATTACHMENT_BYTE_LIMIT),
+    ...(sourceModifiedAt ? { sourceModifiedAt } : {}),
   };
 };
 

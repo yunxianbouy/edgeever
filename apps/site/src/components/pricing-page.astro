@@ -1,6 +1,15 @@
 ---
 import { Icon } from "astro-icon/components";
 import Container from "@/components/container.astro";
+import {
+  computeEffectivePlanPrice,
+  formatPaidPlanCta,
+  formatPricingSubCopy,
+  formatPromoTag,
+  getCloudPricingSnapshot,
+  getPlanFromSnapshot,
+  isPromoActiveAt,
+} from "@/data/cloud-pricing";
 import { getCanonicalContentPath, OFFICIAL_LINKS } from "@/data/seo";
 import { getLocalizedPath, type SiteLocale } from "@/i18n";
 
@@ -11,86 +20,138 @@ interface Props {
 const { locale } = Astro.props;
 const isZh = locale === "zh-CN";
 const siteLocale: SiteLocale = locale;
+const currency = isZh ? "CNY" : "USD";
 
-const deployHref = getLocalizedPath(siteLocale, "/blog/ai-agent-deploy-cloudflare");
-const dockerHref = getLocalizedPath(siteLocale, "/docker-deploy");
+const pricingSnapshot = await getCloudPricingSnapshot();
+const activePromo = isPromoActiveAt(pricingSnapshot.publicPromo) ? pricingSnapshot.publicPromo : null;
+const proPlan = getPlanFromSnapshot(pricingSnapshot, "pro");
+const ultraPlan = getPlanFromSnapshot(pricingSnapshot, "ultra");
+const proPrice = computeEffectivePlanPrice(proPlan, currency, activePromo);
+const ultraPrice = computeEffectivePlanPrice(ultraPlan, currency, activePromo);
+const promoTagText = formatPromoTag(activePromo, siteLocale);
+
 const termsHref = getCanonicalContentPath(siteLocale, "/terms");
 const privacyHref = getLocalizedPath(siteLocale, "/privacy");
 const refundHref = getCanonicalContentPath(siteLocale, "/refund");
 const contactHref = getLocalizedPath(siteLocale, "/contact");
+const pricingCloudAppHref = `${OFFICIAL_LINKS.cloudApp}?ref=site-pricing`;
+const pricingCloudFreeHref = `${OFFICIAL_LINKS.cloudApp}?ref=site-pricing-free`;
+const pricingCloudProHref = `${OFFICIAL_LINKS.cloudApp}?ref=site-pricing-pro`;
+const pricingCloudUltraHref = `${OFFICIAL_LINKS.cloudApp}?ref=site-pricing-ultra`;
+const pricingCloudBillingProHref = `${OFFICIAL_LINKS.cloudBilling}?ref=site-pricing-pro`;
+const pricingCloudBillingUltraHref = `${OFFICIAL_LINKS.cloudBilling}?ref=site-pricing-ultra`;
 
-const copy = isZh
+interface PricingPlan {
+  id: string;
+  name: string;
+  tagline: string;
+  price: string;
+  unit: string;
+  originalPrice: string;
+  promoTag: string;
+  sub: string;
+  cta: string;
+  ctaHref: string;
+  ctaExternal: boolean;
+  secondaryLabel?: string;
+  secondaryHref?: string;
+  secondaryExternal?: boolean;
+  highlighted: boolean;
+  features: string[];
+}
+
+const copy: {
+  title: string;
+  passBadge: string;
+  launchCta: string;
+  popularBadge: string;
+  plans: PricingPlan[];
+  promisesTitle: string;
+  promises: { title: string; desc: string }[];
+  faqTitle: string;
+  faqs: { q: string; a: string }[];
+  legalPrefix: string;
+  termsLink: string;
+  privacyLink: string;
+  refundLink: string;
+  statusLink: string;
+  contactLink: string;
+} = isZh
   ? {
-      badge: "EdgeEver 官方托管 · 首批限量 100 席早鸟锁价",
-      title: "简单透明的定价，开源永不阉割",
-      subtitle:
-        "不想折腾 Cloudflare / Docker 部署与运维？选择官方托管云——独立实例、全端不限设备同步、自动更新与云端恢复兜底。所有方案均为一次性按年买断，不自动续费；随时可导出原生 ZIP 无损迁回 100% 免费自托管。",
-      passBadge: "一次性 1 年使用权 · 不自动扣费",
-      demoCta: "或先体验在线 Live Demo",
+      title: "方案与定价",
+      passBadge: "永久 Free 免费起步 · 付费方案一次性按年买断不自动扣费",
+      launchCta: "免费开始使用",
       popularBadge: "推荐主力",
       plans: [
         {
-          id: "self-hosted",
-          name: "开源自托管",
-          tagline: "100% 开源免费（AGPL-3.0），部署在你自己的 Cloudflare 或 Docker / NAS。",
+          id: "free",
+          name: "Free",
+          tagline: "登录即享独立云端空间，零部署开启全端实时同步与轻度 AI 协作。",
           price: "¥0",
           unit: "/ 永久免费",
           originalPrice: "",
-          earlyBirdTag: "",
-          sub: "与官方云核心功能完全一致，自带 BYOK 与全端同步",
-          cta: "免费自托管部署",
-          ctaHref: deployHref,
+          promoTag: "",
+          sub: "无需绑卡，永久有效 · 随时无缝升级 Pro / Ultra 或导出迁回自托管",
+          cta: "免费开始使用",
+          ctaHref: pricingCloudFreeHref,
+          ctaExternal: true,
           highlighted: false,
           features: [
-            "完整 AGPL-3.0 开源应用，绝不阉割功能",
-            "全平台客户端（Web / 桌面 / iOS / Android / 扩展）",
-            "不限笔记数、不限设备同步数量",
-            "内置 Remote MCP、桌面 ACP 与 AI BYOK",
-            "随时原生 ZIP 完整导出与双向迁移",
-            "自行管理服务器、存储配额与数据备份",
+            "独立托管实例与物理隔离 SQLite 分库（30\u00A0MiB 数据库上限）",
+            "全平台客户端不限设备同步，含网页剪藏与离线镜像",
+            "150\u00A0MiB 云端存储空间（单文件上限 20\u00A0MiB）",
+            "内置每日 1,000 次 API 与 30 次 Remote MCP 免费配额",
+            "不含公开分享域（*.edgeever.link）与云端时间点恢复",
+            "随时一键导出原生 ZIP，无损升级或迁回自托管",
           ],
         },
         {
           id: "pro",
-          name: "Pro",
-          tagline: "免部署开箱即用，含稳定托管与 14 天时间点恢复，适合个人主力知识库。",
-          price: "¥98",
+          name: proPlan.name,
+          tagline: "免部署开箱即用，含 10\u00A0GB 存储、公开分享与 14 天恢复，适合个人主力知识库。",
+          price: proPrice.currentFormatted,
           unit: "/ 年",
-          originalPrice: "¥128",
-          earlyBirdTag: "早鸟省 ¥30",
-          sub: "折合 ¥8.2/月 · 首批限量 100 席早鸟锁价 · 海外早鸟 $36/年（原价 $48）",
-          cta: "申请早鸟锁价名额",
-          ctaPlanValue: "pro",
-          highlighted: true,
+          originalPrice: proPrice.hasDiscount ? proPrice.originalFormatted : "",
+          promoTag: proPrice.hasDiscount ? promoTagText : "",
+          sub: formatPricingSubCopy(proPlan, "zh-CN", activePromo),
+          cta: formatPaidPlanCta(proPlan.name, "zh-CN", activePromo),
+          ctaHref: pricingCloudBillingProHref,
+          ctaExternal: true,
+          secondaryLabel: "或先用永久 Free 版免费体验",
+          secondaryHref: pricingCloudProHref,
+          secondaryExternal: true,
+          highlighted: pricingSnapshot.recommendedPlan === "pro",
           features: [
-            "独立托管实例与物理隔离 SQLite 分库",
-            "不限设备同步数量、不限笔记数与稳定 Remote MCP",
-            "10 GB 云端存储空间（单文件上限 100 MiB）",
-            "1 个独立个人空间（单人多设备全端同步）",
+            "独立托管实例与全端不限设备同步（1\u00A0GiB 数据库上限）",
+            "10\u00A0GB 云端存储空间（单文件上限 1\u00A0GiB）",
+            "更高 API / MCP 日配额（50,000 次 API / 2,000 次 MCP 每日）",
             "独立公开分享域名（*.edgeever.link）与知识库站点 / 表单",
-            "云端防误删恢复兜底 + 桌面端自动本地加密备份",
-            "14 天无理由全额退款 · 随时无损 ZIP 迁回自托管",
+            "14 天时间点恢复兜底（PITR），历史付费用户到期永不自动删数据",
+            "支持微信支付 / Apple Pay / Google Pay / PayPal / 信用卡 · 14 天无理由全额退款",
           ],
         },
         {
           id: "ultra",
-          name: "Ultra",
-          tagline: "5 倍存储空间、更高配额、外部 S3 与创作者进阶能力，面向重度知识工作者。",
-          price: "¥198",
+          name: ultraPlan.name,
+          tagline: "5 倍存储、更高配额、外部 S3 与创作者工具，面向重度知识工作者。",
+          price: ultraPrice.currentFormatted,
           unit: "/ 年",
-          originalPrice: "¥258",
-          earlyBirdTag: "早鸟省 ¥60",
-          sub: "折合 ¥16.5/月 · 首批限量 100 席早鸟锁价 · 海外早鸟 $72/年（原价 $96）",
-          cta: "申请早鸟锁价名额",
-          ctaPlanValue: "ultra",
-          highlighted: false,
+          originalPrice: ultraPrice.hasDiscount ? ultraPrice.originalFormatted : "",
+          promoTag: ultraPrice.hasDiscount ? promoTagText : "",
+          sub: formatPricingSubCopy(ultraPlan, "zh-CN", activePromo),
+          cta: formatPaidPlanCta(ultraPlan.name, "zh-CN", activePromo),
+          ctaHref: pricingCloudBillingUltraHref,
+          ctaExternal: true,
+          secondaryLabel: "或先用永久 Free 版免费体验",
+          secondaryHref: pricingCloudUltraHref,
+          secondaryExternal: true,
+          highlighted: pricingSnapshot.recommendedPlan === "ultra",
           features: [
-            "包含 Pro 全部托管、全端同步与公开分享权益",
-            "50 GB 云端存储空间（单文件上限 500 MiB）",
-            "更高 API / MCP 速率配额与每日调用上限（10,000 次/日）",
-            "支持绑定自定义同步域名与自定义公开分享域名",
+            "包含 Pro 全部托管、全端同步、公开分享与到期永不删数权益",
+            "50\u00A0GB 云端存储空间（单文件上限 1\u00A0GiB，数据库上限 2\u00A0GiB）",
+            "更高 API / MCP 日配额（200,000 次 API / 10,000 次 MCP 每日）",
             "30 天时间点恢复兜底（PITR）",
-            "可选挂载外部 S3 / R2 / OSS 对象存储",
+            "支持可选挂载外部个人 S3 / R2 / OSS 对象存储",
             "包含 EdgeEver Pro Creator Suite · 14 天无理由全额退款",
           ],
         },
@@ -102,129 +163,116 @@ const copy = isZh
           desc: "官方云与社区版运行同一套 AGPL-3.0 核心，绝不通过阉割自托管功能来逼迫付费。",
         },
         {
-          title: "数据零锁定 · 绝不训练 AI",
-          desc: "随时一键导出原生 ZIP（Markdown + 附件 + 结构化元数据）；绝不使用用户笔记训练任何 AI 模型。",
+          title: "数据零锁定 · 到期永不删数",
+          desc: "随时一键导出原生 ZIP（Markdown + 附件 + 结构化元数据）；历史付费用户到期后永不自动删数据，且绝不用你的笔记训练 AI。",
         },
         {
           title: "14 天无理由全额退款",
           desc: "购买或续费后 14 天内不满意可申请全额退款；到期前邮件提醒手动续费，绝无静默扣款。",
         },
       ],
-      formBadge: "Early Access · 首批限量 100 席早鸟预约",
-      formTitle: "申请 EdgeEver 官方托管早鸟名额",
-      formSubtitle:
-        "我们正在完成最后阶段的计费与稳定性验收，首批开放 100 席早鸟锁价名额（Pro ¥98/年、Ultra ¥198/年，名额满后恢复原价）。填写以下简短信息即可排队预约，名额就绪后将通过邮件发送专属通知。",
-      emailLabel: "接收开通通知的邮箱",
-      emailPlaceholder: "you@example.com",
-      planLabel: "意向套餐",
-      planOptions: [
-        { value: "pro", label: "Pro（早鸟 ¥98/年，原价 ¥128 · 一次性按年买断）" },
-        { value: "ultra", label: "Ultra（早鸟 ¥198/年，原价 ¥258 · 一次性按年买断）" },
-        { value: "undecided", label: "暂未确定，先占首批早鸟锁价名额" },
+      faqTitle: "常见问题",
+      faqs: [
+        {
+          q: "Free 永久免费版包含哪些内容？付费到期不续费会删掉我的笔记吗？",
+          a: "新用户登录即自动开通永久 Free 云端空间，包含 150 MiB 存储、30 MiB 数据库上限、单文件上限 20 MiB，以及每日 1,000 次 API 与 30 次 Remote MCP 配额（为防滥用暂不开放公开分享与云端时间点恢复）。历史付费用户到期后会进入宽限期或平滑降级，笔记与附件永不自动删除，随时可导出完整 ZIP 或续费秒恢复。",
+        },
+        {
+          q: "以后不想用官方云了，能迁回 Cloudflare 或 Docker 自托管吗？",
+          a: "可以。官方云与开源自托管运行同一套 AGPL-3.0 核心代码，随时可在应用内一键导出原生 ZIP 档案（完整保留目录层级、Markdown、多维表格与附件），无损导入个人自建实例。",
+        },
+        {
+          q: "支持哪些支付方式？会不会自动续费？能开发票/收据吗？",
+          a: "在线收款由 Paddle 处理，支持微信支付、Apple Pay、Google Pay、PayPal 与 Visa / Mastercard 等国际信用卡。所有方案均为单次 1 年买断，绝不自动续费；下单后 Paddle 会自动发送合规账单收据，并支持 14 天无理由全额退款。",
+        },
+        {
+          q: "Pro 和 Ultra 的核心区别是什么？中途可以升级吗？",
+          a: "Pro（10 GB）满足绝大多数个人主力知识库需求；Ultra（50 GB）提供 5 倍存储、更高 API / MCP 日配额（10,000 次 MCP / 日）、可选挂载外部个人 S3 / R2 / OSS、30 天时间点恢复，并包含后续 EdgeEver Pro Creator Suite。随时可在云端控制台升级。",
+        },
       ],
-      painLabel: "你最看重官方云的哪一点？",
-      painOptions: [
-        { value: "no-ops", label: "省心免部署、自动升级与云端恢复兜底" },
-        { value: "cn-speed", label: "国内稳定直连、全端同步低延迟" },
-        { value: "no-card", label: "不想自己配置 Cloudflare / 海外服务器" },
-        { value: "mcp", label: "需要 7×24 稳定的 Remote MCP 接入 AI Agent" },
-        { value: "custom-domain", label: "需要大空间、自定义域名或外挂 S3" },
-      ],
-      regionLabel: "期望的访问与网络环境",
-      regionOptions: [
-        { value: "cn-optimized", label: "中国大陆直连" },
-        { value: "global", label: "海外直连（美西 / 全球节点）" },
-        { value: "both", label: "国内外跨区出差/办公均需稳定访问" },
-      ],
-      storageLabel: "预计附件空间需求（图片 / PDF / 文档）",
-      storageOptions: [
-        { value: "under-5gb", label: "5 GB 以内" },
-        { value: "5-20gb", label: "5 GB ~ 20 GB" },
-        { value: "over-20gb", label: "20 GB 以上" },
-      ],
-      submitButton: "提交早鸟预约",
-      submittingButton: "正在提交...",
-      successMessage: "预约已收到！我们会在本批早鸟名额开放时发送邮件通知至你的邮箱。",
-      errorMessage: "提交暂未成功，请稍后重试，或直接发邮件至 support@edgeever.org。",
-      invalidEmailMessage: "请输入有效的邮箱地址。",
-      legalPrefix: "EdgeEver 官方托管服务由 Zhengzhou Binggui Network Technology Co., Ltd. 运营，国际在线收款由 Paddle.com 作为 Merchant of Record 处理。查看：",
+      legalPrefix:
+        "EdgeEver 官方托管服务由 Zhengzhou Binggui Network Technology Co., Ltd. 运营，国际在线收款由 Paddle.com 作为 Merchant of Record 处理。查看：",
       termsLink: "服务条款",
       privacyLink: "隐私政策",
       refundLink: "14 天退款政策",
+      statusLink: "服务状态",
       contactLink: "联系我们",
-      dockerAlt: "或查看 Docker 自托管指南",
     }
   : {
-      badge: "EdgeEver Managed Hosting · First 100 Early-Bird Seats",
-      title: "Simple, transparent pricing. Open source stays 100% free.",
-      subtitle:
-        "Skip server setup, SSL, and backup maintenance with our official managed cloud—isolated workspaces, unlimited device sync, automatic updates, and always-on Remote MCP. Annual passes are one-time purchases with zero auto-renewal; export a lossless native ZIP anytime.",
-      passBadge: "One-time 1-year pass · No auto-renewal",
-      demoCta: "or try Live Demo first",
+      title: "Pricing",
+      passBadge: "Permanent Free tier · One-time 1-year passes, no auto-renewal",
+      launchCta: "Start Free",
       popularBadge: "Most Popular",
       plans: [
         {
-          id: "self-hosted",
-          name: "Self-Hosted",
-          tagline: "100% free and open source (AGPL-3.0). Run on your own Cloudflare account or Docker / NAS.",
+          id: "free",
+          name: "Free",
+          tagline: "Instant isolated cloud workspace to sync across all devices with zero setup.",
           price: "$0",
           unit: "/ forever",
           originalPrice: "",
-          earlyBirdTag: "",
-          sub: "Full feature parity with managed hosting—bring your own infrastructure",
-          cta: "Deploy Free",
-          ctaHref: deployHref,
+          promoTag: "",
+          sub: "No credit card required · Upgrade anytime or export a lossless ZIP",
+          cta: "Start Free",
+          ctaHref: pricingCloudFreeHref,
+          ctaExternal: true,
           highlighted: false,
           features: [
-            "Complete AGPL-3.0 open-source core with zero gated features",
-            "All apps included (Web, macOS, Windows, Linux, iOS, Android, Clipper)",
-            "Unlimited notes and unlimited synced devices",
-            "Built-in Remote MCP, desktop ACP, and AI BYOK",
-            "Lossless native ZIP export and import anytime",
-            "Self-managed hosting, quotas, and backups",
+            "Dedicated isolated workspace & SQLite database (30\u00A0MiB DB limit)",
+            "Unlimited synced devices across all apps with Web Clipper & offline mirror",
+            "150\u00A0MiB cloud storage (20\u00A0MiB max per file)",
+            "Includes 1,000 daily API calls & 30 daily Remote MCP requests",
+            "Excludes public sharing (*.edgeever.link) & cloud point-in-time recovery",
+            "Lossless native ZIP export anytime — upgrade or self-host freely",
           ],
         },
         {
           id: "pro",
-          name: "Pro",
-          tagline: "Managed private workspace with instant setup, automatic updates, and 14-day point-in-time recovery.",
-          price: "$36",
+          name: proPlan.name,
+          tagline: "10\u00A0GB storage, public sharing, and 14-day recovery for your daily workspace.",
+          price: proPrice.currentFormatted,
           unit: "/ year",
-          originalPrice: "$48",
-          earlyBirdTag: "Early Bird · 25% off",
-          sub: "$3/mo equivalent · First 100 early-bird seats (reg. $48/yr) · No auto-renewal",
-          cta: "Claim Early-Bird Seat",
-          ctaPlanValue: "pro",
-          highlighted: true,
+          originalPrice: proPrice.hasDiscount ? proPrice.originalFormatted : "",
+          promoTag: proPrice.hasDiscount ? promoTagText : "",
+          sub: formatPricingSubCopy(proPlan, "en-US", activePromo),
+          cta: formatPaidPlanCta(proPlan.name, "en-US", activePromo),
+          ctaHref: pricingCloudBillingProHref,
+          ctaExternal: true,
+          secondaryLabel: "or start on the Free plan first",
+          secondaryHref: pricingCloudProHref,
+          secondaryExternal: true,
+          highlighted: pricingSnapshot.recommendedPlan === "pro",
           features: [
-            "Dedicated isolated tenant workspace",
-            "Unlimited synced devices, unlimited notes, and 24/7 Remote MCP",
-            "10 GB cloud storage (100 MiB max per file)",
-            "1 private workspace synced across all your devices",
+            "Dedicated isolated workspace & unlimited device sync (1\u00A0GiB SQLite DB limit)",
+            "10\u00A0GB cloud storage (1\u00A0GiB max per file)",
+            "Higher daily limits: 50,000 API calls & 2,000 Remote MCP requests/day",
             "Isolated public share domain (*.edgeever.link) for notes, sites & forms",
-            "Cloud recovery safeguard + automatic local encrypted desktop backups",
-            "14-day no-questions-asked full refund · Lossless ZIP export anytime",
+            "14-day point-in-time recovery (PITR) — paid users’ data is never auto-deleted",
+            "Cards, Apple Pay, Google Pay, PayPal & WeChat Pay · 14-day full refund",
           ],
         },
         {
           id: "ultra",
-          name: "Ultra",
-          tagline: "5x storage, higher API/MCP limits, custom domains, and external S3 for power users.",
-          price: "$72",
+          name: ultraPlan.name,
+          tagline: "5x storage, higher limits, external S3, and creator tools.",
+          price: ultraPrice.currentFormatted,
           unit: "/ year",
-          originalPrice: "$96",
-          earlyBirdTag: "Early Bird · 25% off",
-          sub: "$6/mo equivalent · First 100 early-bird seats (reg. $96/yr) · No auto-renewal",
-          cta: "Claim Early-Bird Seat",
-          ctaPlanValue: "ultra",
-          highlighted: false,
+          originalPrice: ultraPrice.hasDiscount ? ultraPrice.originalFormatted : "",
+          promoTag: ultraPrice.hasDiscount ? promoTagText : "",
+          sub: formatPricingSubCopy(ultraPlan, "en-US", activePromo),
+          cta: formatPaidPlanCta(ultraPlan.name, "en-US", activePromo),
+          ctaHref: pricingCloudBillingUltraHref,
+          ctaExternal: true,
+          secondaryLabel: "or start on the Free plan first",
+          secondaryHref: pricingCloudUltraHref,
+          secondaryExternal: true,
+          highlighted: pricingSnapshot.recommendedPlan === "ultra",
           features: [
-            "Everything in Pro with unlimited devices & MCP",
-            "50 GB cloud storage (500 MiB max per file)",
-            "Higher API / MCP rate limits & daily request quota (10,000/day)",
-            "Custom domain support for private sync and public sharing",
+            "Everything in Pro, including never-deleted data after expiry",
+            "50\u00A0GB cloud storage (1\u00A0GiB max per file, 2\u00A0GiB SQLite DB limit)",
+            "Higher daily limits: 200,000 API calls & 10,000 Remote MCP requests/day",
             "30-day point-in-time recovery safeguard (PITR)",
-            "Optional external S3 / Cloudflare R2 storage mount",
+            "Optional external personal S3 / R2 / OSS object storage mount",
             "Includes EdgeEver Pro Creator Suite · 14-day full refund guarantee",
           ],
         },
@@ -236,98 +284,78 @@ const copy = isZh
           desc: "EdgeEver managed hosting runs the exact same AGPL-3.0 core as the self-hosted edition—we never cripple self-hosting to push upgrades.",
         },
         {
-          title: "Zero Lock-In · Never Trained on Your Notes",
-          desc: "Export a full lossless ZIP (Markdown, attachments, structured tables) anytime. Your notes are never used to train AI models.",
+          title: "Zero Lock-In · Data Never Auto-Deleted",
+          desc: "Export a full lossless ZIP (Markdown, attachments, structured tables) anytime. Paid users’ data is never auto-deleted after expiry, and your notes never train AI.",
         },
         {
           title: "14-Day Full Refund Guarantee",
           desc: "Request a full refund within 14 calendar days of purchase. We email you before expiry to renew manually—never any surprise auto-charges.",
         },
       ],
-      formBadge: "Early Access · First 100 Early-Bird Seats",
-      formTitle: "Request Early Access to EdgeEver Managed Hosting",
-      formSubtitle:
-        "We are completing final billing verification and opening our first 100 early-bird seats (Pro $36/year, Ultra $72/year; regular pricing applies afterward). Share your email and preferences below and we will invite you as slots open.",
-      emailLabel: "Work or personal email",
-      emailPlaceholder: "you@example.com",
-      planLabel: "Preferred plan",
-      planOptions: [
-        { value: "pro", label: "Pro ($36/year Early Bird, reg. $48 · one-time annual pass)" },
-        { value: "ultra", label: "Ultra ($72/year Early Bird, reg. $96 · one-time annual pass)" },
-        { value: "undecided", label: "Not sure yet — reserve an early-bird seat" },
+      faqTitle: "Frequently asked questions",
+      faqs: [
+        {
+          q: "What’s included in the permanent Free plan, and what happens if I don’t renew?",
+          a: "Every new account includes a permanent Free cloud workspace with 150 MiB storage, a 30 MiB database limit, 20 MiB max file size, 1,000 daily API calls, and 30 daily Remote MCP requests (public sharing and cloud PITR are reserved for paid plans to prevent abuse). For paid users, expired accounts transition gracefully without ever auto-deleting your notes or attachments—export a full ZIP or renew anytime.",
+        },
+        {
+          q: "Can I migrate from Official Cloud back to self-hosting later?",
+          a: "Yes. Official Cloud and self-hosted deployments run the exact same AGPL-3.0 core. Export a lossless native ZIP (folders, Markdown, tables, and attachments) in one click and import it straight into your own Cloudflare or Docker instance.",
+        },
+        {
+          q: "What payment methods are accepted, and will I be auto-charged?",
+          a: "Payments are processed by Paddle (Visa, Mastercard, Apple Pay, Google Pay, PayPal, and WeChat Pay) with automatic tax invoices/receipts. Every plan is a one-time 1-year pass with zero auto-renewal and a 14-day full refund guarantee.",
+        },
+        {
+          q: "What’s the difference between Pro and Ultra, and can I upgrade later?",
+          a: "Pro (10 GB) fits most personal knowledge bases. Ultra (50 GB) adds 5x storage, higher API/MCP daily limits (10,000 MCP/day), optional external S3/R2 storage, 30-day PITR, and the upcoming EdgeEver Pro Creator Suite. You can upgrade anytime from your cloud console.",
+        },
       ],
-      painLabel: "What matters most to you in managed hosting?",
-      painOptions: [
-        { value: "no-ops", label: "Zero setup, automatic upgrades & managed backups" },
-        { value: "mcp", label: "Always-on Remote MCP endpoint for AI agents" },
-        { value: "global-sync", label: "Fast, reliable sync across desktop, mobile & web" },
-        { value: "custom-domain", label: "Higher storage quota, custom domain, or external S3" },
-      ],
-      regionLabel: "Preferred region",
-      regionOptions: [
-        { value: "global", label: "US West / Global direct" },
-        { value: "asia-pacific", label: "Asia-Pacific low latency" },
-        { value: "eu", label: "Europe" },
-      ],
-      storageLabel: "Estimated attachment storage",
-      storageOptions: [
-        { value: "under-5gb", label: "Under 5 GB" },
-        { value: "5-20gb", label: "5 GB – 20 GB" },
-        { value: "over-20gb", label: "Over 20 GB" },
-      ],
-      submitButton: "Request Early Access",
-      submittingButton: "Submitting...",
-      successMessage: "You're on the Early Access list! We will email you as soon as your onboarding slot opens.",
-      errorMessage: "Could not submit right now. Please try again or email support@edgeever.org directly.",
-      invalidEmailMessage: "Please enter a valid email address.",
-      legalPrefix: "EdgeEver managed hosting is operated by Zhengzhou Binggui Network Technology Co., Ltd. Online order processing, tax handling, and invoicing are handled by Paddle.com as Merchant of Record. Review our:",
+      legalPrefix:
+        "EdgeEver managed hosting is operated by Zhengzhou Binggui Network Technology Co., Ltd. Online order processing, tax handling, and invoicing are handled by Paddle.com as Merchant of Record. Review our:",
       termsLink: "Terms of Service",
       privacyLink: "Privacy Policy",
       refundLink: "14-Day Refund Policy",
+      statusLink: "System Status",
       contactLink: "Contact",
-      dockerAlt: "or view Docker self-hosting guide",
     };
 ---
 
 <Container>
-  <main class="mx-auto max-w-[1120px] py-14 md:py-20 text-ink-body">
-    <!-- Hero -->
+  <main class="mx-auto max-w-[1120px] py-8 md:py-12 text-ink-body">
+    <!-- Compact Guarantee Bar -->
     <header class="mx-auto max-w-3xl text-center">
-      <div class="inline-flex items-center gap-2 rounded-full bg-brand-soft px-3.5 py-1.5 text-xs font-semibold text-brand-text ring-1 ring-brand-border/70">
-        <span class="h-2 w-2 rounded-full bg-brand"></span>
-        <span>{copy.badge}</span>
-      </div>
-      <h1 class="mt-5 font-display text-3xl sm:text-4xl md:text-[46px] font-bold tracking-tight leading-[1.12] text-ink">
-        {copy.title}
-      </h1>
-      <p class="mt-4 text-base sm:text-lg leading-relaxed text-ink-muted">
-        {copy.subtitle}
-      </p>
-
-      <!-- Annual Pass Badge + Demo Link -->
-      <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
+      <h1 class="sr-only">{copy.title}</h1>
+      <div class="flex flex-wrap items-center justify-center gap-3">
         <div class="inline-flex items-center gap-2 rounded-full bg-surface px-4 py-2 text-sm font-semibold text-ink ring-1 ring-black/[0.06]">
           <Icon class="h-4 w-4 text-brand" name="bx:bx-check-shield" aria-hidden="true" />
           <span>{copy.passBadge}</span>
         </div>
 
         <a
-          href={OFFICIAL_LINKS.demo}
+          href={pricingCloudAppHref}
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-text hover:text-brand transition-colors"
+          class="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
         >
-          <Icon class="h-4 w-4" name="bx:bx-show" aria-hidden="true" />
-          <span>{copy.demoCta}</span>
+          <span>{copy.launchCta}</span>
+          <Icon class="h-4 w-4" name="bx:bx-right-arrow-alt" aria-hidden="true" />
         </a>
       </div>
     </header>
 
     <!-- 3-Column Pricing Grid -->
-    <section class="mt-12 grid gap-6 lg:grid-cols-3 lg:items-stretch" aria-label={isZh ? "套餐定价" : "Pricing plans"}>
+    <section
+      class="mt-8 grid gap-6 lg:grid-cols-3 lg:items-stretch"
+      aria-label={isZh ? "套餐定价" : "Pricing plans"}
+      data-cloud-pricing-root="pricing-page"
+      data-cloud-locale={locale}
+      data-cloud-promo-ends-at={activePromo?.endsAt ?? ""}
+    >
       {
         copy.plans.map((plan) => (
           <div
+            data-cloud-plan={plan.id}
             class:list={[
               "relative flex flex-col rounded-[28px] p-7 sm:p-8 transition-all",
               plan.highlighted
@@ -335,65 +363,85 @@ const copy = isZh
                 : "bg-white shadow-[0_8px_28px_rgba(15,23,42,0.05)] ring-1 ring-black/[0.06]",
             ]}
           >
-            {plan.highlighted && (
-              <div class="absolute -top-3.5 left-7 inline-flex items-center rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white shadow-sm">
+            {plan.id !== "free" && (
+              <div
+                data-cloud-recommended-badge
+                class:list={[
+                  "absolute -top-3.5 left-7 items-center rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white shadow-sm",
+                  plan.highlighted ? "inline-flex" : "hidden",
+                ]}
+              >
                 {copy.popularBadge}
               </div>
             )}
 
             <div>
-              <h2 class="font-display text-xl font-bold text-ink">{plan.name}</h2>
-              <p class="mt-2 min-h-[48px] text-sm leading-6 text-ink-muted">{plan.tagline}</p>
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="font-display text-xl font-bold text-ink">{plan.name}</h2>
+                {plan.id !== "free" && (
+                  <span
+                    data-cloud-promo-tag
+                    class:list={[
+                      "items-center rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-semibold text-brand-text ring-1 ring-brand-border/70",
+                      plan.promoTag ? "inline-flex" : "hidden",
+                    ]}
+                  >
+                    {plan.promoTag}
+                  </span>
+                )}
+              </div>
+              <p class="mt-2 lg:min-h-[48px] text-sm leading-6 text-ink-muted">{plan.tagline}</p>
 
               <div class="mt-6 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <span class="font-display text-4xl font-bold tracking-tight text-ink">
+                <span data-cloud-price class="font-display text-4xl font-bold tracking-tight text-ink">
                   {plan.price}
                 </span>
                 <span class="text-sm font-medium text-ink-muted">
                   {plan.unit}
                 </span>
-                {plan.originalPrice && (
-                  <span class="text-base font-medium text-ink-muted/75 line-through decoration-ink-muted/60">
+                {plan.id !== "free" && (
+                  <span
+                    data-cloud-orig-price
+                    class:list={[
+                      "text-base font-medium text-ink-muted/75 line-through decoration-ink-muted/60",
+                      plan.originalPrice ? "" : "hidden",
+                    ]}
+                  >
                     {plan.originalPrice}
                   </span>
                 )}
-                {plan.earlyBirdTag && (
-                  <span class="inline-flex items-center self-center rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-semibold text-brand-text ring-1 ring-brand-border/70">
-                    {plan.earlyBirdTag}
-                  </span>
-                )}
               </div>
-              <p class="mt-2 min-h-[40px] text-xs leading-5 font-medium text-brand-text">
+              <p data-cloud-sub class="mt-2 lg:min-h-[40px] text-xs leading-5 font-medium text-brand-text">
                 {plan.sub}
               </p>
             </div>
 
             <div class="mt-6 min-h-[68px]">
-              {plan.ctaHref ? (
-                <a
-                  href={plan.ctaHref}
-                  class="inline-flex w-full items-center justify-center rounded-full bg-surface px-5 py-3 text-sm font-semibold text-ink hover:bg-surface-strong transition-colors"
-                >
-                  {plan.cta}
-                </a>
-              ) : (
-                <a
-                  href="#early-access"
-                  data-select-plan={plan.ctaPlanValue}
-                  class:list={[
-                    "plan-cta-link inline-flex w-full items-center justify-center rounded-full px-5 py-3 text-sm font-semibold transition-colors",
-                    plan.highlighted
+              <a
+                data-cloud-cta={plan.id !== "free" ? "" : undefined}
+                href={plan.ctaHref}
+                target={plan.ctaExternal ? "_blank" : undefined}
+                rel={plan.ctaExternal ? "noopener noreferrer" : undefined}
+                class:list={[
+                  "inline-flex w-full items-center justify-center rounded-full px-5 py-3 text-sm font-semibold transition-colors",
+                  plan.id === "free"
+                    ? "bg-surface text-ink hover:bg-surface-strong"
+                    : plan.highlighted
                       ? "bg-brand text-white hover:bg-brand-hover"
                       : "bg-ink text-white hover:bg-brand-hover",
-                  ]}
-                >
-                  {plan.cta}
-                </a>
-              )}
-              {plan.id === "self-hosted" && (
+                ]}
+              >
+                {plan.cta}
+              </a>
+              {plan.secondaryHref && plan.secondaryLabel && (
                 <p class="mt-2 text-center text-xs text-ink-muted">
-                  <a href={dockerHref} class="underline hover:text-brand-text transition-colors">
-                    {copy.dockerAlt}
+                  <a
+                    href={plan.secondaryHref}
+                    target={plan.secondaryExternal ? "_blank" : undefined}
+                    rel={plan.secondaryExternal ? "noopener noreferrer" : undefined}
+                    class="underline hover:text-brand-text transition-colors"
+                  >
+                    {plan.secondaryLabel}
                   </a>
                 </p>
               )}
@@ -427,129 +475,23 @@ const copy = isZh
       </div>
     </section>
 
-    <!-- Early Access Request Form -->
-    <section
-      id="early-access"
-      class="mt-16 scroll-mt-24 rounded-[32px] bg-white p-7 sm:p-10 shadow-[0_14px_40px_rgba(15,23,42,0.06)] ring-1 ring-black/[0.06]"
-    >
-      <div class="mx-auto max-w-2xl">
-        <div class="text-center">
-          <span class="inline-flex items-center rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-text">
-            {copy.formBadge}
-          </span>
-          <h2 class="mt-3 font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
-            {copy.formTitle}
-          </h2>
-          <p class="mt-3 text-sm sm:text-base leading-relaxed text-ink-muted">
-            {copy.formSubtitle}
-          </p>
-        </div>
-
-        <form
-          id="early-access-form"
-          class="mt-8 space-y-5"
-          data-locale={locale}
-          data-submitting={copy.submittingButton}
-          data-submit={copy.submitButton}
-          data-success={copy.successMessage}
-          data-error={copy.errorMessage}
-          data-invalid-email={copy.invalidEmailMessage}
-          novalidate
-        >
-          <!-- Honeypot field for basic anti-spam -->
-          <div class="hidden" aria-hidden="true">
-            <label for="ea-company">Website</label>
-            <input id="ea-company" name="website" type="text" tabindex="-1" autocomplete="off" />
-          </div>
-
-          <div class="grid gap-5 sm:grid-cols-2">
-            <div>
-              <label for="ea-email" class="block text-sm font-semibold text-ink">
-                {copy.emailLabel} <span class="text-red-600">*</span>
-              </label>
-              <input
-                id="ea-email"
-                name="email"
-                type="email"
-                required
-                autocomplete="email"
-                placeholder={copy.emailPlaceholder}
-                class="mt-1.5 w-full rounded-xl border border-black/15 bg-white px-4 py-2.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25"
-              />
+    <!-- FAQ -->
+    <section class="mt-14" aria-label={copy.faqTitle}>
+      <h2 class="font-display text-xl sm:text-2xl font-bold text-ink text-center">{copy.faqTitle}</h2>
+      <div class="mt-7 grid gap-5 md:grid-cols-2">
+        {
+          copy.faqs.map((item) => (
+            <div class="rounded-2xl bg-white p-6 ring-1 ring-black/[0.06] shadow-[0_6px_20px_rgba(15,23,42,0.03)]">
+              <h3 class="font-display text-base font-bold text-ink">{item.q}</h3>
+              <p class="mt-2.5 text-sm leading-6 text-ink-muted">{item.a}</p>
             </div>
-
-            <div>
-              <label for="ea-plan" class="block text-sm font-semibold text-ink">
-                {copy.planLabel}
-              </label>
-              <select
-                id="ea-plan"
-                name="plan"
-                class="mt-1.5 w-full rounded-xl border border-black/15 bg-white px-4 py-2.5 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25"
-              >
-                {copy.planOptions.map((opt) => <option value={opt.value}>{opt.label}</option>)}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label for="ea-pain" class="block text-sm font-semibold text-ink">
-              {copy.painLabel}
-            </label>
-            <select
-              id="ea-pain"
-              name="primaryNeed"
-              class="mt-1.5 w-full rounded-xl border border-black/15 bg-white px-4 py-2.5 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25"
-            >
-              {copy.painOptions.map((opt) => <option value={opt.value}>{opt.label}</option>)}
-            </select>
-          </div>
-
-          <div class="grid gap-5 sm:grid-cols-2">
-            <div>
-              <label for="ea-region" class="block text-sm font-semibold text-ink">
-                {copy.regionLabel}
-              </label>
-              <select
-                id="ea-region"
-                name="region"
-                class="mt-1.5 w-full rounded-xl border border-black/15 bg-white px-4 py-2.5 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25"
-              >
-                {copy.regionOptions.map((opt) => <option value={opt.value}>{opt.label}</option>)}
-              </select>
-            </div>
-
-            <div>
-              <label for="ea-storage" class="block text-sm font-semibold text-ink">
-                {copy.storageLabel}
-              </label>
-              <select
-                id="ea-storage"
-                name="storageEstimate"
-                class="mt-1.5 w-full rounded-xl border border-black/15 bg-white px-4 py-2.5 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25"
-              >
-                {copy.storageOptions.map((opt) => <option value={opt.value}>{opt.label}</option>)}
-              </select>
-            </div>
-          </div>
-
-          <div class="pt-2">
-            <button
-              id="ea-submit"
-              type="submit"
-              class="inline-flex w-full items-center justify-center rounded-full bg-brand px-6 py-3 text-sm font-semibold text-white hover:bg-brand-hover transition-colors disabled:opacity-60 cursor-pointer"
-            >
-              {copy.submitButton}
-            </button>
-          </div>
-
-          <p id="ea-status" class="hidden rounded-xl px-4 py-3 text-center text-sm font-medium" role="status" aria-live="polite"></p>
-        </form>
+          ))
+        }
       </div>
     </section>
 
     <!-- Billing & Legal Transparency Footer Note -->
-    <section class="mt-10 text-center text-xs leading-6 text-ink-muted">
+    <section class="mt-12 text-center text-xs leading-6 text-ink-muted">
       <p>
         {copy.legalPrefix}
         {" "}
@@ -559,83 +501,24 @@ const copy = isZh
         {" · "}
         <a href={refundHref} class="underline hover:text-brand-text">{copy.refundLink}</a>
         {" · "}
+        <a
+          href={OFFICIAL_LINKS.cloudStatus}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="underline hover:text-brand-text"
+        >
+          {copy.statusLink}
+        </a>
+        {" · "}
         <a href={contactHref} class="underline hover:text-brand-text">{copy.contactLink}</a>
       </p>
     </section>
   </main>
 </Container>
 
-<script is:inline>
-  (function () {
-    const planSelect = document.getElementById("ea-plan");
-    document.querySelectorAll("[data-select-plan]").forEach(function (link) {
-      link.addEventListener("click", function () {
-        const plan = link.getAttribute("data-select-plan");
-        if (planSelect && plan) {
-          planSelect.value = plan;
-        }
-      });
-    });
+<script>
+  import { initCloudPricingSync } from "@/lib/cloud-pricing-client";
 
-    const form = document.getElementById("early-access-form");
-    const statusEl = document.getElementById("ea-status");
-    const submitBtn = document.getElementById("ea-submit");
-    if (!form || !statusEl || !submitBtn) return;
-
-    function showStatus(message, isError) {
-      statusEl.textContent = message;
-      statusEl.classList.remove("hidden", "bg-brand-soft", "text-brand-text", "bg-red-50", "text-red-700");
-      if (isError) {
-        statusEl.classList.add("bg-red-50", "text-red-700");
-      } else {
-        statusEl.classList.add("bg-brand-soft", "text-brand-text");
-      }
-    }
-
-    form.addEventListener("submit", async function (event) {
-      event.preventDefault();
-      const emailInput = document.getElementById("ea-email");
-      const email = emailInput ? emailInput.value.trim() : "";
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-        showStatus(form.getAttribute("data-invalid-email") || "Invalid email", true);
-        if (emailInput) emailInput.focus();
-        return;
-      }
-
-      const payload = {
-        email: email,
-        plan: document.getElementById("ea-plan")?.value || "pro",
-        billingCycle: "annual",
-        primaryNeed: document.getElementById("ea-pain")?.value || "",
-        region: document.getElementById("ea-region")?.value || "",
-        storageEstimate: document.getElementById("ea-storage")?.value || "",
-        locale: form.getAttribute("data-locale") || "en-US",
-        website: document.getElementById("ea-company")?.value || "",
-      };
-
-      submitBtn.disabled = true;
-      submitBtn.textContent = form.getAttribute("data-submitting") || "Submitting...";
-
-      try {
-        const res = await fetch("/api/early-access", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json().catch(function () {
-          return {};
-        });
-        if (!res.ok || !data.ok) {
-          throw new Error(data.error || "request_failed");
-        }
-        showStatus(form.getAttribute("data-success") || "Submitted", false);
-        form.reset();
-      } catch (_err) {
-        showStatus(form.getAttribute("data-error") || "Submission failed", true);
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = form.getAttribute("data-submit") || "Submit";
-      }
-    });
-  })();
+  initCloudPricingSync();
+  document.addEventListener("astro:page-load", initCloudPricingSync);
 </script>

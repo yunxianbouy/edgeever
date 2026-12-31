@@ -3,7 +3,7 @@
     <img src="../../assets/brand/edgeever-icon.svg" alt="Logo de EdgeEver" width="48" align="absmiddle" /> EdgeEver
   </h1>
   <p>
-    <b>Aplicación de notas nativa de IA y alternativa a Notion/Obsidian/Evernote. Sincronización instantánea en todas las plataformas, notas enriquecidas (tablas, pizarras, mapas mentales, diagramas, pósteres), conectores externos, web clipper y MCP. 100% gratis en Cloudflare o con Docker.</b>
+    <b>Aplicación de notas nativa de IA y alternativa a Notion/Obsidian/Evernote. Sincronización instantánea en todas las plataformas, notas enriquecidas (tablas, pizarras, mapas mentales, diagramas, pósteres), conectores externos, web clipper y MCP. Listo para usar al instante, o autoalojado en Cloudflare o Docker.</b>
   </p>
   <p>
     <a href="https://github.com/tianma-if/edgeever/stargazers"><img src="https://img.shields.io/github/stars/tianma-if/edgeever?style=social" alt="Estrellas en GitHub" /></a>
@@ -21,26 +21,26 @@
     <a href="../../README.zh-CN.md">简体中文</a> | <a href="README.zh-TW.md">繁體中文</a> | <a href="../../README.md">English</a> | <b>Español</b> | <a href="README.de.md">Deutsch</a> | <a href="README.fr.md">Français</a> | <a href="README.ja.md">日本語</a> | <a href="README.pl-PL.md">Polski</a> | <a href="README.ru.md">Русский</a> | <a href="README.vi.md">Tiếng Việt</a> | <a href="README.ar.md">العربية</a>
   </p>
   <p>
-    <a href="https://t.me/+GvKYnL37feUwOTNl"><img src="../../assets/readme/community/telegram.svg" alt="Telegram" width="16" height="16" align="absmiddle" /> Grupo de Telegram</a> &nbsp;|&nbsp;
-    <a href="https://demo.edgeever.org">🌐 Demostración en vivo</a> &nbsp;|&nbsp;
-    <a href="https://edgeever.org/en/pricing/">☁️ EdgeEver Cloud (Próximamente)</a> &nbsp;|&nbsp;
-    <a href="#clientes-y-extensiones">📱 Clientes y extensiones</a> &nbsp;|&nbsp;
-    <a href="#features">Matriz de funciones y capacidades</a> &nbsp;|&nbsp;
-    <a href="../note-migration-guide.en-US.md">📥 Migración de notas</a>
+    <strong><a href="https://app.edgeever.app/?ref=gh-readme-nav">🚀 Empezar gratis</a></strong> &nbsp;|&nbsp;
+    <a href="#despliegue">🛠️ Autoalojamiento</a> &nbsp;|&nbsp;
+    <a href="#clientes-y-extensiones">📱 Clientes y extensión</a> &nbsp;|&nbsp;
+    <a href="../note-migration-guide.en-US.md">📥 Migrar notas</a> &nbsp;|&nbsp;
+    <a href="https://t.me/+GvKYnL37feUwOTNl"><img src="../../assets/readme/community/telegram.svg" alt="Telegram" width="16" height="16" align="absmiddle" /> Telegram</a>
   </p>
   <p align="center">
-    <img src="../../assets/readme/edgeever-hero-v8-en.png" alt="Vista previa del espacio de trabajo de EdgeEver" width="800" />
+    <a href="https://app.edgeever.app/?ref=gh-readme-hero">
+      <img src="../../assets/readme/edgeever-hero-v8-en.png" alt="Vista previa del espacio de trabajo de EdgeEver — Empezar gratis" width="800" />
+    </a>
   </p>
 </div>
 
 EdgeEver es un espacio de trabajo moderno y de código abierto para notas y bases de conocimiento. Conserva el flujo de trabajo de productividad clásico y altamente eficiente de tres paneles (Vista de árbol · Lista de notas · Editor), al tiempo que ofrece una arquitectura de datos abierta e integración fluida con agentes de IA para un control total y una productividad inteligente.
 
-> 💡 **Serverless y 100% gratuito para siempre**
-> EdgeEver puede ejecutarse dentro de las cuotas gratuitas de Cloudflare sin necesidad de adquirir servidores ni mantener un VPS. Los usuarios que prefieran un VPS, NAS o servidor doméstico pueden desplegar la misma aplicación con Docker.
+> [!TIP]
+> **[Listo para usar](https://app.edgeever.app/?ref=gh-readme-top)**: inicia sesión y disfruta al instante de sincronización ilimitada en escritorio, móvil y web, actualizaciones automáticas y copias de recuperación en la nube.  
+> 🎉 **Oferta de Año Nuevo -25%** (hasta el 15/01/2027): ~~$48~~ **$36/año** ($3/mes, pase anual único **sin renovación automática** y reembolso íntegro en 14 días) · [Ver precios](https://edgeever.org/en/pricing/?ref=gh-readme-top)
 >
-> ¿Prefieres evitar la configuración y el mantenimiento? **[EdgeEver Cloud](https://edgeever.org/en/pricing/)** llegará pronto, listo para usar al instante.
-
-> ⭐ Si EdgeEver te resulta útil, considera darle una estrella (Star). Tu apoyo ayuda a que más personas descubran el proyecto.
+> **¿Prefieres autoalojarlo?** Totalmente open source: despliégalo en tu cuenta de Cloudflare o en tu VPS / NAS mediante Docker ([Guía de despliegue](#despliegue)). Si EdgeEver te resulta útil, ¡considera darle una ⭐ **Star**!
 
 ## Por qué EdgeEver
 
@@ -55,12 +55,6 @@ Muchos usuarios de **aplicaciones de notas y bases de conocimiento personales** 
 * **AFFiNE**: Al fusionar documentos con pizarras infinitas, AFFiNE es el portaaviones pesado del mundo open source; sin embargo, para las notas diarias la mayoría busca un ágil escúter eléctrico, sin gasto de combustible y siempre listo. Como SiYuan mencionado arriba, añade peso al uso cotidiano y el formato de pizarra dificulta la portabilidad en Markdown puro; en cuanto a sincronización, su nube gratuita limita el almacenamiento, el tamaño por archivo y el historial (exigiendo suscripción para ampliarlos), mientras que el autoalojamiento requiere mantener una pila multiservicio como PostgreSQL y Redis.
 
 **EdgeEver llena este vacío**: Todo el stack es de código abierto, ofreciendo una **sincronización instantánea en la nube multidispositivo, de baja latencia y sin fricciones**, con total libertad para autoalojarlo de forma gratuita. Mantiene el diseño de tres paneles que ya conoces, permanece ágil y ligero incluso con más de 10 000 notas, e integra agentes de IA nativos con despliegue a coste cero.
-
-## Demostración en vivo
-
-- Demo: [https://demo.edgeever.org](https://demo.edgeever.org)
-
-La demostración pública se restablece todos los días a las 3:00 AM (hora estándar de China, UTC+8) y restaura las notas de ejemplo. No almacenes contenido privado en ella.
 
 <a id="all-platform-clients--browser-extension"></a>
 <a id="clientes-y-extensiones"></a>
@@ -117,9 +111,18 @@ Más allá de las notas personales y la base de conocimiento, EdgeEver también 
 - **Base de contenido automatizada con IA**: Combina MCP / ACP nativos, conectores externos, plugins programados y notas multiformato para impulsar un flujo completo desde la recopilación y generación hasta la revisión humana y publicación en un clic.
 - **Entorno de trabajo personalizado**: Usa barras laterales y lienzos de trabajo mediante plugins para mezclar paneles, tablas multidimensionales y documentos nativos en espacios de gestión de proyectos, CRM ligero u operaciones (sin distracciones cuando no hay plugins instalados).
 
-## Despliegue
+<a id="despliegue"></a>
+## Primeros pasos
 
-> ☁️ ¿Solo quieres centrarte en escribir y gestionar tu conocimiento sin preocuparte por el despliegue ni el mantenimiento? Echa un vistazo a la próxima versión gestionada **[EdgeEver Cloud](https://edgeever.org/en/pricing/)**, lista para usar al instante.
+EdgeEver Cloud y la versión autoalojada ejecutan **exactamente las mismas funciones**, con exportación y migración sin pérdidas en ambas direcciones.
+
+- **☁️ EdgeEver Cloud oficial (Ideal para empezar sin configurar nada)**  
+  ¿No quieres configurar Cloudflare, añadir una tarjeta para activar R2, gestionar un dominio propio ni mantener un VPS / NAS? Inicia sesión y empieza a escribir al instante: incluye 10 GB (Pro) / 50 GB (Ultra) de almacenamiento, dominio aislado para enlaces públicos y copias de recuperación en la nube (**los datos de usuarios de pago nunca se eliminan automáticamente al vencer**).  
+  Incluye un plan Free permanente; oferta de Año Nuevo -25% (hasta el 15/01/2027) desde **$36/año** (**pase anual único sin renovación automática** y 14 días de reembolso íntegro), además de ser la forma más directa de sostener el desarrollo open source a largo plazo.  
+  👉 **[Empezar gratis →](https://app.edgeever.app/?ref=gh-readme-deploy)** · [Ver precios](https://edgeever.org/en/pricing/?ref=gh-readme-deploy)
+
+- **🛠️ Autoalojamiento open source (Ideal si ya gestionas tu propia infraestructura)**  
+  Si ya te manejas bien con Cloudflare y un dominio propio, o dispones de un VPS / NAS, sigue la guía de abajo para desplegarlo en unos minutos manteniendo todos tus datos en tu propia infraestructura.
 
 Cloudflare es la opción recomendada para un despliegue sin servidor. Docker está disponible para usuarios que prefieran un VPS, NAS o servidor doméstico.
 
@@ -337,10 +340,13 @@ Te damos la bienvenida a la comunidad de EdgeEver, un punto de encuentro para de
 
 **¿Qué pasa si un proyecto mantenido solo por pasión se agota y deja de recibir mantenimiento?**
 
-El núcleo de EdgeEver y sus capacidades de autoalojamiento **seguirán siendo siempre gratuitos y de código abierto bajo AGPL-3.0**, sin retirar funciones existentes y con exportación nativa de datos sin pérdidas garantizada. Al mismo tiempo, para sostener la I+D continua y la evolución del ecosistema en todas las plataformas (macOS, Windows, Linux, iOS, Android), planeamos ofrecer **alojamiento gestionado oficial opcional** (para quienes prefieren no autoalojar) y **complementos opcionales para creadores** (como publicación multiplataforma y plantillas visuales y de sitios curadas) con el fin de generar ingresos sostenibles a largo plazo.
+El núcleo de EdgeEver y sus capacidades de autoalojamiento **seguirán siendo siempre gratuitos y de código abierto bajo AGPL-3.0**, sin retirar funciones existentes y con exportación nativa de datos sin pérdidas garantizada. Para financiar de forma sostenible el desarrollo a tiempo completo en todas las plataformas (Web, macOS, Windows, Linux, iOS, Android), ofrecemos **[EdgeEver Cloud oficial](https://edgeever.org/en/pricing/?ref=gh-readme-sponsor)** para quienes prefieren no autoalojar (junto con próximos complementos opcionales para creadores como publicación multiplataforma y plantillas visuales y de sitios).
 
-- [Apoyar a EdgeEver](../sponsor.md) — Donación voluntaria mediante WeChat Pay o Alipay
-- [Patrocinadores y colaboradores](../partners.md) — Apoyo en infraestructura, herramientas de desarrollo, servicios o colaboración comunitaria
+**Suscribirse a Cloud oficial es la forma más directa de apoyar el mantenimiento open source a largo plazo:**
+
+- **[EdgeEver Cloud oficial](https://app.edgeever.app/?ref=gh-readme-sponsor)** — sin configuración ni mantenimiento, pase anual único sin renovación automática
+- **[Apoyar a EdgeEver](../sponsor.md)** — Donación única voluntaria mediante WeChat Pay o Alipay
+- **[Patrocinadores y colaboradores](../partners.md)** — Apoyo en infraestructura, herramientas de desarrollo, servicios o colaboración comunitaria
 
 ## Agradecimientos
 
@@ -373,6 +379,7 @@ Los plugins y temas de terceros y de la comunidad son desarrollados y mantenidos
   <a href="https://github.com/thorufur"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/55167?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@thorufur" /></a>
   <a href="https://github.com/bhwa233"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/19898669?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@bhwa233" /></a>
   <a href="https://github.com/wzdnzd"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/8565764?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@wzdnzd" /></a>
+  <a href="https://github.com/AdoShan"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/44154107?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@AdoShan" /></a>
   <a href="https://github.com/iceyy-y"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/141817597?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@iceyy-y" /></a>
   <a href="https://github.com/arsaboo"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/18319734?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@arsaboo" /></a>
   <a href="https://github.com/he-can"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/59432526?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@he-can" /></a>
@@ -380,19 +387,21 @@ Los plugins y temas de terceros y de la comunidad son desarrollados y mantenidos
   <a href="https://github.com/JeffordCong"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/223650196?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@JeffordCong" /></a>
   <a href="https://github.com/jayhemnani9910"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/193022578?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@jayhemnani9910" /></a>
   <a href="https://github.com/syunnrai123"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/103012239?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@syunnrai123" /></a>
+  <a href="https://github.com/hexwander"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/316436983?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@hexwander" /></a>
+  <a href="https://github.com/akang943578"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/17521632?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@akang943578" /></a>
   <a href="https://github.com/lacioris"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/115477797?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@lacioris" /></a>
   <a href="https://github.com/yu7777777777"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/191663242?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@yu7777777777" /></a>
   <a href="https://github.com/tankle0"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/63094764?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@tankle0" /></a>
   <a href="https://github.com/renduoduo0725"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/154854619?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@renduoduo0725" /></a>
   <a href="https://github.com/Claniel"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/63687337?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@Claniel" /></a>
-  <a href="https://github.com/MadlyFX"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/4896705?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@MadlyFX" /></a>
   <a href="https://github.com/alyyasser"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/16476111?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@alyyasser" /></a>
-  <a href="https://github.com/AdoShan"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/44154107?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@AdoShan" /></a>
+  <a href="https://github.com/MadlyFX"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/4896705?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@MadlyFX" /></a>
+  <a href="https://github.com/imanty"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/87907832?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@imanty" /></a>
   <a href="https://github.com/claude"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/81847?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@claude" /></a>
-  <a href="https://github.com/Golden007-prog"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/140976895?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@Golden007-prog" /></a>
   <a href="https://github.com/Sergmay911"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/304439776?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@Sergmay911" /></a>
   <a href="https://github.com/geekqq"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/53326015?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@geekqq" /></a>
   <a href="https://github.com/X77seven"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/171017641?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@X77seven" /></a>
+  <a href="https://github.com/firefly293"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/63930363?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@firefly293" /></a>
   <a href="https://github.com/imgdown"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/348032096?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@imgdown" /></a>
   <a href="https://github.com/joelmitz"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/249616623?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@joelmitz" /></a>
   <a href="https://github.com/xinyang920"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/43229479?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@xinyang920" /></a>
@@ -403,20 +412,22 @@ Los plugins y temas de terceros y de la comunidad son desarrollados y mantenidos
   <a href="https://github.com/TMGT"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/20476177?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@TMGT" /></a>
   <a href="https://github.com/Shunamxiao"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/92215296?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@Shunamxiao" /></a>
   <a href="https://github.com/lovefawn"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/978876?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@lovefawn" /></a>
+  <a href="https://github.com/Golden007-prog"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/140976895?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@Golden007-prog" /></a>
   <a href="https://github.com/anhnt256"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/19179293?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@anhnt256" /></a>
   <a href="https://github.com/moamen-ui"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/23304602?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@moamen-ui" /></a>
   <a href="https://github.com/kvlshah"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/41369518?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@kvlshah" /></a>
   <a href="https://github.com/jingcjie"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/24523017?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@jingcjie" /></a>
+  <a href="https://github.com/Jeffropz"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/105774032?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@Jeffropz" /></a>
   <a href="https://github.com/Malekabokhatwa"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/109158568?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@Malekabokhatwa" /></a>
-  <a href="https://github.com/akang943578"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/17521632?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@akang943578" /></a>
   <a href="https://github.com/pingshengyanyuren-a11y"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/246292871?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@pingshengyanyuren-a11y" /></a>
   <a href="https://github.com/xfurqan0"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/177330917?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@xfurqan0" /></a>
   <a href="https://github.com/0xfelixli"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/81979996?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@0xfelixli" /></a>
+  <a href="https://github.com/Duskva"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/279686658?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@Duskva" /></a>
   <a href="https://github.com/flipcyde101"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/169501444?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@flipcyde101" /></a>
   <a href="https://github.com/DavidPivert"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/61420909?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@DavidPivert" /></a>
   <a href="https://github.com/Z-DDV"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/122068983?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@Z-DDV" /></a>
   <a href="https://github.com/CottonChou"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/17818375?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@CottonChou" /></a>
-  <a href="https://github.com/imanty"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/87907832?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@imanty" /></a>
+  <a href="https://github.com/Bivectorfoil"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/25241304?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@Bivectorfoil" /></a>
   <a href="https://github.com/tankle0613-creator"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/248853858?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@tankle0613-creator" /></a>
   <a href="https://github.com/Crowszzz"><img src="https://images.weserv.nl/?url=https://avatars.githubusercontent.com/u/75199133?v=4&h=96&w=96&fit=cover&mask=circle&maxage=7d" width="48" height="48" alt="@Crowszzz" /></a>
 </p>

@@ -62,6 +62,9 @@ export type MemoDetail = MemoSummary & {
   contentText: string;
   contentHash: string;
   sharedTableRevision?: number | null;
+  /** True when full records were omitted (`compactTable=1` / `tableRecords=1`) or truncated for a legacy cap. */
+  tableRecordCount?: number;
+  tableTruncated?: boolean;
   sourceMemoIds: string[];
   mergeSourceCount: number;
   mergedIntoMemoId: string | null;
@@ -169,6 +172,7 @@ export type Resource = {
   height: number | null;
   createdAt: string;
   updatedAt: string;
+  sourceModifiedAt?: string | null;
   url: string;
 };
 

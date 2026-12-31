@@ -32,6 +32,10 @@ struct MemoDetailView: View {
     @State var conflictItem: OutboxItem?
     @State var outboxStatus: OutboxStatus?
     @State private var isSavingStructuredTable = false
+    @State private var remoteTableRecords: [StructuredTableRecord] = []
+    @State private var remoteTableRevision: Int?
+    @State private var remoteTableNextCursor: String?
+    @State private var isLoadingMoreRemoteTable = false
     @State var lastOutboxError: String?
     @State private var pinPulse = false
     @State var searchOpen = false
@@ -46,6 +50,7 @@ struct MemoDetailView: View {
     @State private var activeOutlinePos: Int? = nil
     @State private var collapsedOutlinePositions: Set<Int> = []
     @State private var showNoteIdCopied = false
+    @State private var showMarkdownCopied = false
     @State private var showAiAssistant = false
     @State private var showNotebookPicker = false
     @State private var showTagPicker = false
@@ -365,6 +370,10 @@ struct MemoDetailView: View {
                     exportMemoImage(memo, format: "jpeg")
                 }
                 .disabled(imageExporting || !bodyReady)
+                Button(env.preferences.t("复制 Markdown", en: "Copy Markdown", pl: "Kopiuj Markdown")) {
+                    UIPasteboard.general.string = memo.contentMarkdown
+                    showMarkdownCopied = true
+                }
                 Button(
                     isTemporaryMemoId(memo.id)
                         ? env.preferences.t("同步后可复制笔记 ID", en: "Copy note ID after sync", pl: "Identyfikator notatki można skopiować po synchronizacji")
@@ -387,6 +396,12 @@ struct MemoDetailView: View {
             Button(env.preferences.t("取消", en: "Cancel", pl: "Anuluj"), role: .cancel) {}
         } message: {
             Text(env.preferences.t("笔记将移入回收站。", en: "The note will move to trash.", pl: "Notatka zostanie przeniesiona do kosza."))
+        }
+        .alert(
+            env.preferences.t("已复制 Markdown", en: "Markdown copied", pl: "Skopiowano Markdown"),
+            isPresented: $showMarkdownCopied
+        ) {
+            Button(env.preferences.t("好", en: "OK", pl: "OK"), role: .cancel) {}
         }
         .alert(
             env.preferences.t("笔记 ID 已复制", en: "Note ID copied", pl: "Skopiowano identyfikator notatki"),
@@ -712,10 +727,49 @@ struct MemoDetailView: View {
 
             Group {
                 if isStructuredTable(memo), let tableDoc = StructuredTableDocument.parse(memo.contentMarkdown) {
+                    let isPagedLargeTable = memo.tableTruncated == true || (memo.tableRecordCount ?? 0) > 2000
+                    let activeTableDoc: StructuredTableDocument = {
+                        guard isPagedLargeTable else { return tableDoc }
+                        var next = tableDoc
+                        if !remoteTableRecords.isEmpty {
+                            next.records = remoteTableRecords
+                        }
+                        return next
+                    }()
+                    let totalRemote = memo.tableRecordCount ?? activeTableDoc.records.count
+                    let hasMoreRemote = isPagedLargeTable && (remoteTableNextCursor != nil || (remoteTableRecords.isEmpty && totalRemote > 0))
                     StructuredTableView(
-                        document: tableDoc,
+                        document: activeTableDoc,
                         readOnly: memo.isDeleted,
                         isSaving: isSavingStructuredTable,
+                        totalServerRecordCount: memo.tableRecordCount,
+                        hasMoreRemoteRecords: hasMoreRemote,
+                        isLoadingMoreRemote: isLoadingMoreRemoteTable,
+                        onLoadMoreRemote: !isPagedLargeTable ? nil : {
+                            guard !isLoadingMoreRemoteTable else { return }
+                            isLoadingMoreRemoteTable = true
+                            defer { isLoadingMoreRemoteTable = false }
+                            do {
+                                let page = try await env.session.client.queryTableRecords(
+                                    memoId: memo.id,
+                                    revision: remoteTableRevision,
+                                    cursor: remoteTableNextCursor
+                                )
+                                let incoming = page.records.map { StructuredTableRecord(id: $0.id, cells: $0.cells) }
+                                if remoteTableNextCursor == nil {
+                                    remoteTableRecords = incoming
+                                } else {
+                                    var seen = Set(remoteTableRecords.map(\.id))
+                                    for rec in incoming where seen.insert(rec.id).inserted {
+                                        remoteTableRecords.append(rec)
+                                    }
+                                }
+                                remoteTableRevision = page.revision
+                                remoteTableNextCursor = page.next
+                            } catch {
+                                self.error = error.localizedDescription
+                            }
+                        },
                         onCommitLocal: { nextDoc in
                             isSavingStructuredTable = true
                             defer { isSavingStructuredTable = false }
@@ -728,7 +782,26 @@ struct MemoDetailView: View {
                             isSavingStructuredTable = true
                             defer { isSavingStructuredTable = false }
                             do {
-                                self.memo = try await StructuredTablePersistence.saveViaServer(env: env, memo: memo, operations: ops)
+                                let updated = try await StructuredTablePersistence.saveViaServer(
+                                    env: env,
+                                    memo: memo,
+                                    operations: ops,
+                                    compactTable: isPagedLargeTable
+                                )
+                                self.memo = updated
+                                if updated.tableTruncated == true || (updated.tableRecordCount ?? 0) > 2000 {
+                                    remoteTableRevision = updated.sharedTableRevision
+                                    remoteTableNextCursor = nil
+                                    remoteTableRecords = []
+                                    let page = try await env.session.client.queryTableRecords(
+                                        memoId: updated.id,
+                                        revision: updated.sharedTableRevision,
+                                        cursor: nil
+                                    )
+                                    remoteTableRecords = page.records.map { StructuredTableRecord(id: $0.id, cells: $0.cells) }
+                                    remoteTableRevision = page.revision
+                                    remoteTableNextCursor = page.next
+                                }
                                 refreshSyncStatus()
                             } catch { self.error = error.localizedDescription }
                         }

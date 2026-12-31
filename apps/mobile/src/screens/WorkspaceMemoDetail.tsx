@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getTableViews, parseDiagramDocument, parseTableDocument, type TiptapDoc } from "@edgeever/shared/mobile-native";
+import { docToMarkdown, getTableViews, parseDiagramDocument, parseTableDocument, type TiptapDoc } from "@edgeever/shared/mobile-native";
 import * as Clipboard from "expo-clipboard";
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from "react-native";
 import Svg, { Circle, Defs, LinearGradient, Stop } from "react-native-svg";
@@ -450,6 +450,20 @@ export const MemoDetailModal = ({
     }
   };
 
+  const copyMemoMarkdown = async () => {
+    if (!memo) return;
+    const markdown = memo.contentMarkdown.trim() ? memo.contentMarkdown : docToMarkdown(memo.contentJson);
+    try {
+      await Clipboard.setStringAsync(markdown);
+      Alert.alert(getMobileCatalog(resolvedLocale).mobile.memoDetail.markdownCopied);
+    } catch {
+      Alert.alert(
+        getMobileCatalog(resolvedLocale).mobile.memoDetail.markdownCopyFailed,
+        getMobileCatalog(resolvedLocale).mobile.common.tryAgainLater,
+      );
+    }
+  };
+
   return (
     <Modal animationType="slide" onRequestClose={isEditing ? () => void editor.requestClose() : onClose} presentationStyle="fullScreen" visible={visible}>
       {/* Unmount the DomWebView with the modal. Updating its props after RN hides
@@ -557,10 +571,23 @@ export const MemoDetailModal = ({
                 )}
                 {isStructuredTable && !isEditing && parseTableDocument(memo.contentMarkdown) ? (
                   <MobileStructuredTableView
+                    memoId={memo.id}
                     contentMarkdown={memo.contentMarkdown}
+                    totalRecordCount={memo.tableRecordCount ?? memo.tablePreview?.recordCount}
+                    sharedTableRevision={memo.sharedTableRevision}
                     readOnly={memo.isDeleted}
                     resolvedTheme={resolvedTheme}
                     resolvedLocale={resolvedLocale}
+                    onQueryTablePage={client ? (payload) => client.queryTableRecords(memo.id, payload) : undefined}
+                    onPersistOperations={client
+                      ? async (operations) => {
+                          await client.applyTableOperations(
+                            memo.id,
+                            { expectedRevision: memo.revision, operations },
+                            { compactTable: (memo.tableRecordCount ?? memo.tablePreview?.recordCount ?? 0) > 2000 },
+                          );
+                        }
+                      : undefined}
                     onPersist={async ({ contentMarkdown, contentJson }) => {
                       await updateMutation.mutateAsync({
                         memo,
@@ -669,6 +696,7 @@ export const MemoDetailModal = ({
               canCopyMemoId={canCopyMemoId}
               closeActionsAndRun={closeActionsAndRun}
               copyMemoId={copyMemoId}
+              copyMemoMarkdown={copyMemoMarkdown}
               exportMemoImage={imageExport.exportMemoImage}
               imageSharePreferencesReady={imageExport.imageSharePreferencesReady}
               isDeleting={isDeleting}

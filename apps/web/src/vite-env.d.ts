@@ -200,7 +200,7 @@ interface EdgeEverDesktopBridge {
   retryAttachmentWriteback?(id: string): Promise<void>;
   revealAttachmentWriteback?(id: string): Promise<void>;
   onAttachmentResourceSaved?(callback: (resource: import("@edgeever/shared").Resource) => void): () => void;
-  beginStagedResource(input: { memoId: string; name: string; type: string; size: number }): Promise<{ id: string; partSize: number }>;
+  beginStagedResource(input: { memoId: string; name: string; type: string; size: number; sourceModifiedAt?: string | null }): Promise<{ id: string; partSize: number }>;
   appendStagedResource(id: string, bytes: ArrayBuffer): Promise<{ receivedBytes: number }>;
   completeStagedResource(id: string): Promise<{ id: string }>;
   abortStagedResource(id: string): Promise<void>;
@@ -210,6 +210,7 @@ interface EdgeEverDesktopBridge {
     name: string;
     type: string;
     size: number;
+    sourceModifiedAt?: string | null;
     uploadSession?: {
       uploadId: string;
       resourceId: string;
@@ -383,6 +384,7 @@ interface EdgeEverDesktopBridge {
     attachments?: Array<{ filename: string; mediaType: string; dataBase64: string }>;
     noteAccess?: boolean;
     allowPermissions?: boolean;
+    ephemeral?: boolean;
     configValues?: DesktopAcpConfigValues;
   }): Promise<{ requestId: string; rejectedAttachments?: Array<{ filename: string; reason: string }> }>;
   cancelAcp?(requestId: string): Promise<{ ok: true }>;
