@@ -9,6 +9,11 @@ import { getLocalMemo, observeLocalMemoIdMappings, putLocalMemo, putSyncedMemoUp
 import { remapMemoIdsInLists } from "@/lib/memo-list-cache";
 import { remapMemoReadingStyle } from "@/lib/memo-reading-style";
 import { remapDesktopMarkdownAssociationMemoId } from "@/lib/desktop-markdown-associations";
+import {
+  getWhiteboardDraftStorage,
+  migrateWhiteboardDraft,
+  remapPendingWhiteboardSave,
+} from "@/lib/whiteboard-save";
 import { preserveRemappedMemoDetailQueries, resolveSyncedMemoId } from "@/lib/workspace-refresh";
 
 type UseWorkspaceQueuedSyncOptions = {
@@ -35,15 +40,19 @@ export const useWorkspaceQueuedSync = ({
   setSelectedNotebookId,
 }: UseWorkspaceQueuedSyncOptions) => {
   const [syncSummary, setSyncSummary] = useState<SyncQueueSummary>(emptySyncQueueSummary);
+  const [syncAutoRetryBlocked, setSyncAutoRetryBlocked] = useState(false);
   const [isSyncingQueuedChanges, setIsSyncingQueuedChanges] = useState(false);
   const dispatchingMemoIdRemapRef = useRef(false);
 
   const applyWorkspaceMemoIdMappings = useCallback((memoIdMappings: ReadonlyMap<string, string>) => {
     if (memoIdMappings.size === 0) return;
 
+    const whiteboardStorage = getWhiteboardDraftStorage();
     for (const [temporaryId, remoteId] of memoIdMappings) {
       remapMemoReadingStyle(localDataScope, temporaryId, remoteId);
       remapDesktopMarkdownAssociationMemoId(localDataScope, temporaryId, remoteId);
+      migrateWhiteboardDraft(whiteboardStorage, temporaryId, remoteId);
+      remapPendingWhiteboardSave(temporaryId, remoteId);
     }
 
     // Seed the durable-id query before changing the selection. The desktop
@@ -132,12 +141,13 @@ export const useWorkspaceQueuedSync = ({
     setIsSyncingQueuedChanges(true);
     try {
       if (window.edgeeverDesktop?.isAvailable) {
-        const { getDesktopSyncSummary, syncDesktopData } = await import("@/lib/desktop-sync");
+        const { getDesktopSyncSummary, isDesktopSyncAutoRetryBlocked, syncDesktopData } = await import("@/lib/desktop-sync");
         const result = await syncDesktopData();
         if (result.paused) return;
         applyMemoIdMappings(result.memoIdMappings);
         window.dispatchEvent(new CustomEvent("edgeever:sync-completed", { detail: result }));
         setSyncSummary(await getDesktopSyncSummary());
+        setSyncAutoRetryBlocked(isDesktopSyncAutoRetryBlocked());
         // This sync also pulls remote notes, so tag counts can change without a local edit.
         await Promise.all([invalidateSyncQueries(), queryClient.invalidateQueries({ queryKey: ["tags"] })]);
         return;
@@ -274,6 +284,7 @@ export const useWorkspaceQueuedSync = ({
     isSyncingQueuedChanges,
     runQueuedSync,
     setSyncSummary,
+    syncAutoRetryBlocked,
     syncSummary,
   };
 };

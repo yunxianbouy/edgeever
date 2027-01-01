@@ -224,6 +224,13 @@ describe("NotebookPane client downloads", () => {
     expect(downloads).toContain("<ChromeIcon />");
     expect(downloads).not.toContain('src="/icons/platforms/');
   });
+
+  test("directs Android downloads to Google Play without a separate APK menu item", () => {
+    expect(downloads).toContain("ANDROID_PLAY_URL");
+    expect(downloads).toContain('t("pwa.sidebarAndroidGooglePlay")');
+    expect(downloads).not.toContain("ANDROID_APK_URL");
+    expect(downloads).not.toContain("sidebarAndroidApk");
+  });
 });
 
 const CLICK_GUARD = `                      aria-disabled="true"
@@ -315,5 +322,29 @@ describe("Cloud trial sidebar entry", () => {
       expect(catalog).toContain("cloudPromo");
       expect(catalog).toContain("new_year_early_bird");
     }
+  });
+});
+
+describe("NotebookPane selection scrolling", () => {
+  const effect = source.slice(source.indexOf("if (scrolledNotebookId.current"), source.indexOf("const pinnedTagHighlighted"));
+
+  test("scrolls once after mount and skips tree refreshes for the same selection", () => {
+    expect(effect).toMatch(/if \(scrolledNotebookId.current === selectedNotebookId\) return;[\s\S]*selectedNode\.scrollIntoView\(\{ block: "nearest" \}\);\s*scrolledNotebookId.current = selectedNotebookId;/);
+  });
+
+  test("clears the previous selection before waiting for another notebook or All notes", () => {
+    expect(effect).toMatch(/scrolledNotebookId.current = null;\s*if \(!selectedNotebookId \|\| collapsed \|\| notebookSectionCollapsed \|\| isLoading\) return;/);
+  });
+
+  test("waits for closed ancestors and hidden rows before recording a scroll", () => {
+    expect(effect).toContain("getNotebookAncestorIds(tree, selectedNotebookId)");
+    expect(effect).toContain("id !== selectedNotebookId && collapsedNotebookIds.has(id)");
+    expect(effect).toContain("if (!selectedNode) return;");
+    expect(effect).toMatch(/if \(!selectedNode.getClientRects\(\).length\)[\s\S]*observer.observe\(selectedNode\);\s*return;/);
+    expect(effect).toContain("[selectedNotebookId, tree, collapsedNotebookIds, collapsed, notebookSectionCollapsed, isLoading]");
+  });
+
+  test("cancels pending work on selection change or unmount", () => {
+    expect(effect).toMatch(/const timer = window.setTimeout\(scroll, 0\);\s*return \(\) => \{\s*window.clearTimeout\(timer\);\s*observer\?\.disconnect\(\);/);
   });
 });
